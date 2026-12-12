@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { Truck, RotateCcw, ShieldCheck } from 'lucide-react';
 import { getProductDetail } from '@/lib/catalog';
 import { getCurrentUser } from '@/lib/auth';
+import { findReviewableItemId } from '@/lib/reviews';
 import { siteUrl } from '@/lib/site';
 import { ProductGallery } from '@/components/store/ProductGallery';
 import { VariantPicker } from '@/components/store/VariantPicker';
@@ -13,6 +14,7 @@ export const dynamic = 'force-dynamic';
 
 type ProductPageProps = {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ reviewError?: string }>;
 };
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
@@ -34,10 +36,25 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   };
 }
 
-export default async function ProductPage({ params }: ProductPageProps) {
+export default async function ProductPage({ params, searchParams }: ProductPageProps) {
   const { slug } = await params;
-  const [product, user] = await Promise.all([getProductDetail(slug), getCurrentUser()]);
+  const [{ reviewError }, product, user] = await Promise.all([
+    searchParams,
+    getProductDetail(slug),
+    getCurrentUser(),
+  ]);
   if (!product) notFound();
+
+  const reviewErrorMessage =
+    reviewError === 'not-eligible'
+      ? 'Reviews can only be left on items from your delivered orders.'
+      : reviewError === 'already-reviewed'
+        ? 'You have already reviewed this item.'
+        : reviewError
+          ? 'Check your rating and review text, then try again.'
+          : undefined;
+
+  const reviewOrderItemId = user ? await findReviewableItemId(user.id, product.id) : null;
 
   const lowestPrice =
     product.variants.length > 0 ? Math.min(...product.variants.map((variant) => variant.price)) : product.price;
@@ -177,7 +194,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
         )}
       </div>
 
-      <ReviewSection product={product} />
+      <ReviewSection
+        product={product}
+        reviewOrderItemId={reviewOrderItemId}
+        reviewError={reviewErrorMessage}
+      />
     </div>
   );
 }

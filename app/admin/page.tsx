@@ -4,7 +4,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { NEXT_ACTION_LABEL, ORDER_STATUS_LABEL, nextStatuses } from '@/lib/order-lifecycle';
 import { formatBdt } from '@/lib/money';
 import { prisma } from '@/lib/prisma';
-import { setOrderStatus, setProductStatus } from './actions';
+import { setOrderStatus, setProductStatus, setReviewVisibility } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +21,7 @@ export default async function AdminPage({
   const user = await getCurrentUser();
   if (user?.role !== 'ADMIN') notFound();
 
-  const [{ error }, products, orders] = await Promise.all([
+  const [{ error }, products, orders, reviews] = await Promise.all([
     searchParams,
     prisma.product.findMany({
       orderBy: { updatedAt: 'desc' },
@@ -35,6 +35,14 @@ export default async function AdminPage({
       orderBy: { createdAt: 'desc' },
       take: 50,
       include: { items: { select: { id: true, quantity: true } } },
+    }),
+    prisma.review.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: {
+        product: { select: { title: true } },
+        user: { select: { name: true, email: true } },
+      },
     }),
   ]);
   const errorMessage =
@@ -138,6 +146,53 @@ export default async function AdminPage({
                   </tr>
                 );
               })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h2 className="mt-8 text-lg font-black">Reviews</h2>
+      {reviews.length === 0 ? (
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">No reviews yet.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-gray-200 dark:border-slate-800 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              <tr>
+                <th className="px-4 py-3">Product</th>
+                <th className="px-4 py-3">Review</th>
+                <th className="px-4 py-3">Visible</th>
+                <th className="px-4 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reviews.map((review) => (
+                <tr key={review.id} className="border-b border-gray-100 last:border-0 dark:border-slate-800 align-top">
+                  <td className="px-4 py-3 font-medium">{review.product.title}</td>
+                  <td className="px-4 py-3">
+                    <span className="font-bold">{review.rating}★</span>{' '}
+                    {review.title && <span className="font-bold">{review.title} · </span>}
+                    <span className="text-gray-600 dark:text-gray-400">{review.body}</span>
+                    <span className="block text-xs text-gray-500 dark:text-gray-400">
+                      {review.user.name ?? review.user.email} ·{' '}
+                      {review.createdAt.toLocaleDateString('en-BD', { dateStyle: 'medium' })}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">{review.isVisible ? 'Yes' : 'Hidden'}</td>
+                  <td className="px-4 py-3">
+                    <form action={setReviewVisibility}>
+                      <input type="hidden" name="reviewId" value={review.id} />
+                      <input type="hidden" name="visible" value={review.isVisible ? 'false' : 'true'} />
+                      <button
+                        type="submit"
+                        className="rounded-lg border border-gray-300 px-3 py-1 text-xs font-semibold hover:border-amber-400 dark:border-slate-700"
+                      >
+                        {review.isVisible ? 'Hide' : 'Unhide'}
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

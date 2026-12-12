@@ -1,5 +1,6 @@
 import { Star } from 'lucide-react';
 import type { ProductDetailData } from '@/lib/catalog';
+import { createReviewAction } from '@/app/reviews/actions';
 
 export function RatingStars({ rating, size = 14 }: { rating: number; size?: number }) {
   return (
@@ -16,7 +17,17 @@ export function RatingStars({ rating, size = 14 }: { rating: number; size?: numb
   );
 }
 
-export function ReviewSection({ product }: { product: ProductDetailData }) {
+export function ReviewSection({
+  product,
+  reviewOrderItemId = null,
+  reviewError,
+}: {
+  product: ProductDetailData;
+  reviewOrderItemId?: string | null;
+  reviewError?: string;
+}) {
+  const inputClass =
+    'rounded-lg border border-gray-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm';
   return (
     <section id="reviews" className="scroll-mt-24 space-y-4">
       <h2 className="text-xl font-black text-gray-900 dark:text-white">Customer reviews</h2>
@@ -52,6 +63,55 @@ export function ReviewSection({ product }: { product: ProductDetailData }) {
           ))}
         </div>
       </div>
+
+      {reviewError && (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300"
+        >
+          {reviewError}
+        </p>
+      )}
+
+      {reviewOrderItemId && (
+        <form
+          action={createReviewAction}
+          className="rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5"
+        >
+          <h3 className="font-bold text-gray-900 dark:text-white">Write a review</h3>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            You bought this item and your order was delivered, so your review counts as a verified purchase.
+          </p>
+          <input type="hidden" name="orderItemId" value={reviewOrderItemId} />
+          <input type="hidden" name="productSlug" value={product.slug} />
+          <div className="mt-3 grid gap-3 text-sm sm:grid-cols-[140px_1fr]">
+            <label className="grid gap-1">
+              <span className="font-medium">Rating</span>
+              <select name="rating" required defaultValue="5" className={inputClass}>
+                <option value="5">5 stars</option>
+                <option value="4">4 stars</option>
+                <option value="3">3 stars</option>
+                <option value="2">2 stars</option>
+                <option value="1">1 star</option>
+              </select>
+            </label>
+            <label className="grid gap-1">
+              <span className="font-medium">Title (optional)</span>
+              <input name="title" maxLength={120} className={inputClass} />
+            </label>
+          </div>
+          <label className="mt-3 grid gap-1 text-sm">
+            <span className="font-medium">Your review</span>
+            <textarea name="body" required rows={4} maxLength={2000} className={inputClass} />
+          </label>
+          <button
+            type="submit"
+            className="mt-3 rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300"
+          >
+            Submit review
+          </button>
+        </form>
+      )}
 
       {product.reviews.length === 0 ? (
         <div className="rounded-xl border border-dashed border-gray-300 dark:border-slate-700 p-8 text-center text-sm text-gray-600 dark:text-gray-300">

@@ -2,7 +2,7 @@
 
 A single-store e-commerce storefront built with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Prisma 7, and Neon Postgres.
 
-The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction, and admins walk orders through confirm → ship → deliver (cancel restores stock/coupon; delivery marks COD paid). Payments beyond COD, wishlist, and product/coupon editors are still shells or demo UI; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
+The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction, admins walk orders through confirm → ship → deliver (cancel restores stock/coupon; delivery marks COD paid), and customers can review delivered items. Payments beyond COD, wishlist, and product/coupon editors are still shells or demo UI; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
 
 ## Run locally
 
@@ -31,6 +31,7 @@ pnpm dev                     # http://localhost:3000
 | `pnpm check:cart` | Exercise the cart read/write layer against `DATABASE_URL` (creates and deletes a temp user) |
 | `pnpm check:checkout` | Exercise order placement against `DATABASE_URL` (temp user/coupon, restores stock) |
 | `pnpm check:orders` | Exercise admin order transitions against `DATABASE_URL` (temp user/coupon, restores stock) |
+| `pnpm check:reviews` | Exercise verified-purchase reviews against `DATABASE_URL` (temp users, restores stock) |
 | `pnpm db:reset` | Drop, re-migrate, and re-seed the dev database (**destructive**) |
 | `pnpm clean` | Remove `.next` |
 
@@ -94,12 +95,18 @@ Search uses a generated Postgres `tsvector` column (title, brand, description) w
 - `lib/admin-orders.ts#transitionOrder` applies a move in one transaction guarded by the expected current status, so double-submits cannot double-apply. Cancelling restores variant stock and releases the coupon use; delivering a COD order marks it `PAID`.
 - `pnpm check:orders` (`scripts/order-lifecycle-check.ts`) exercises the matrix against `DATABASE_URL`, including no-double-restore on re-cancel.
 
+## Reviews
+
+- Only a signed-in customer with a **delivered** order item can review it, once per item (`lib/reviews.ts` re-checks ownership, delivery, and prior review server-side; `orderItemId` is unique). Rating 1–5, optional title, body 3–2000 chars (`lib/review-input.ts`).
+- The form appears on the product page when eligible and via “Review this item” on `/account/orders`. Reviews are visible immediately, feed the rating aggregates (visible only), and admins can hide/unhide them from `/admin`.
+- `pnpm check:reviews` (`scripts/review-check.ts`) exercises eligibility, duplicates, cross-user rejection, and moderation against `DATABASE_URL`, then cleans up.
+
 ## Data truth
 
 - Catalog prices, images, and stock come from the Prisma seed or admin data, not from `data/mockData.ts`.
 - The seed creates categories, products, variants, and coupons and labels them demo data. It deliberately invents no reviews, ratings, orders, or sales; product pages show an empty reviews state until real reviews exist.
 - All database money columns are integer paisa. Helpers live in `lib/money.ts`; never use floating-point taka.
-- Cart lines, totals, and orders are database-backed and recomputed server-side. Seller analytics, the legacy demo shell, and order-lifecycle admin still display mock data and fixed display-only currency conversion.
+- Cart lines, totals, orders, and reviews are database-backed and recomputed server-side. Seller analytics and the legacy demo shell still display mock data and fixed display-only currency conversion.
 - `data/mockData.ts` no longer backs the cart or identity; it is only the legacy demo shell and the AI advisor's recommendation source.
 
 ## Tests

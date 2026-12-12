@@ -1,6 +1,6 @@
 # Z Shop — Architecture
 
-This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, and admin (Phase 6) walks orders through their lifecycle. Payments beyond COD, wishlist, returns, and product/coupon editors are still demo UI or shells.
+This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, admin (Phase 6) walks orders through their lifecycle, and reviews (Phase 7) let delivered buyers rate items. Payments beyond COD, wishlist, returns, and product/coupon editors are still demo UI or shells.
 
 ## Runtime shape
 
@@ -129,6 +129,14 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 - `pnpm test:e2e` — Playwright tests in `tests/e2e` against a seeded database
 - GitHub Actions runs typecheck, lint, unit tests, and build, plus a Playwright job with a Postgres service that runs `prisma migrate deploy` and the demo seed.
 
+## Reviews
+
+1. `lib/review-input.ts` holds the pure input rules (rating 1-5 integer, title <= 120, body 3-2000 chars trimmed).
+2. `lib/reviews.ts#createReview` re-verifies eligibility server-side: the order item must belong to the caller, its order must be `DELIVERED`, and it must not already have a review (schema `orderItemId @unique` backstops races).
+3. `findReviewableItemId` powers the product-page form; `/account/orders` links delivered unreviewed items to it. Submission goes through `app/reviews/actions.ts` (`requireAccountUser`) and redirects back to `/products/[slug]#reviews`.
+4. Catalog aggregates already counted only `isVisible` reviews, so new reviews flow into ratings/distribution with no query changes. Admins hide/unhide via `setReviewVisible` from `/admin` (`requireAdmin` in the action).
+5. `scripts/review-check.ts` (`pnpm check:reviews`) exercises eligibility/duplicates/moderation against `DATABASE_URL`.
+
 ## Known limitations
 
 - Wishlist, payments beyond COD, email, returns, and admin writes beyond order status/product availability are not implemented against the database.
@@ -136,6 +144,6 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 - The cart requires a signed-in Clerk user; there is no guest cart or login-time merge.
 - Admin can move orders forward and toggle product availability; there is no product/coupon editor yet, and delivered orders cannot be returned through the UI.
 - Roles come from Clerk `publicMetadata.role`; the demo context has no roles.
-- Reviews are read-only and empty until Phase 7; the catalog shows no invented ratings.
+- Reviews require a delivered order item (one per item); helpful voting is not tracked, so `helpfulCount` stays 0. The catalog shows no invented ratings.
 - Multi-currency in the legacy demo is display-only with fixed rates.
 - Single store, single seller; no multi-vendor marketplace.
