@@ -175,15 +175,24 @@ export default async function CartPage({
               </div>
             </dl>
 
-            <button
-              type="button"
-              disabled
-              className="mt-4 w-full cursor-not-allowed rounded-lg bg-gray-200 px-4 py-2.5 text-sm font-bold text-gray-500 dark:bg-slate-800 dark:text-gray-400"
-            >
-              Checkout opens in the next phase
-            </button>
+            {cart.hasIssues ? (
+              <button
+                type="button"
+                disabled
+                className="mt-4 w-full cursor-not-allowed rounded-lg bg-gray-200 px-4 py-2.5 text-sm font-bold text-gray-500 dark:bg-slate-800 dark:text-gray-400"
+              >
+                Fix cart lines to continue
+              </button>
+            ) : (
+              <Link
+                href="/checkout"
+                className="mt-4 block w-full rounded-lg bg-amber-400 px-4 py-2.5 text-center text-sm font-bold text-slate-950 hover:bg-amber-300"
+              >
+                Go to checkout
+              </Link>
+            )}
             <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-              Totals are recalculated on the server from the live catalog; nothing is charged yet.
+              Cash on delivery. Totals are recalculated on the server from the live catalog.
             </p>
 
             <form action={emptyCart} className="mt-4">
