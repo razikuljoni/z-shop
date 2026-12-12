@@ -1,14 +1,16 @@
 # Z Shop
 
-A demo single-store e-commerce storefront built with Next.js 15 (App Router), React 19, TypeScript, and Tailwind CSS v4.
+A single-store e-commerce storefront built with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Prisma 7, and Neon Postgres.
 
-This repository is a **front-end demo** with the real data layer under construction. The storefront still renders mock data from `data/mockData.ts` and keeps state in a React context that resets on reload. A Prisma schema and demo seed for Neon Postgres exist (Phase 1) but are not wired to the UI yet. The only runtime server route is the optional Gemini shopping advisor.
+The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Cart, wishlist, authentication, checkout, order tracking, and admin screens are still demo UI backed by React context and `data/mockData.ts`; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
 
 ## Run locally
 
 ```bash
 pnpm install
-cp .env.example .env.local   # optional; the app runs without keys
+cp .env.example .env.local   # fill DATABASE_URL and DIRECT_URL
+pnpm db:migrate              # or pnpm db:deploy on an existing database
+pnpm db:seed                 # labelled demo catalog and coupons
 pnpm dev                     # http://localhost:3000
 ```
 
@@ -17,15 +19,15 @@ pnpm dev                     # http://localhost:3000
 | Command | Description |
 |---|---|
 | `pnpm dev` | Start the Next.js dev server |
-| `pnpm build` | Production build (includes TypeScript checking) |
+| `pnpm build` | Production build (TypeScript + lint + compile) |
 | `pnpm start` | Serve the production build |
 | `pnpm lint` | Run ESLint (flat config) |
 | `pnpm typecheck` | `tsc --noEmit` |
 | `pnpm test` | Run Vitest unit tests |
-| `pnpm test:e2e` | Run Playwright end-to-end tests (installs Chromium on first run) |
+| `pnpm test:e2e` | Run Playwright end-to-end tests (needs a seeded database) |
 | `pnpm db:migrate` | Create/apply Prisma migrations (dev database) |
 | `pnpm db:deploy` | Apply existing migrations (CI/production) |
-| `pnpm db:seed` | Insert labelled demo catalog/coupons |
+| `pnpm db:seed` | Insert labelled demo catalog/coupons; safe to run twice |
 | `pnpm db:reset` | Drop, re-migrate, and re-seed the dev database (**destructive**) |
 | `pnpm clean` | Remove `.next` |
 
@@ -38,30 +40,40 @@ Names only; never commit values. See `.env.example`.
 - `DATABASE_URL` — Neon pooled Postgres URL used by the app at runtime.
 - `DIRECT_URL` (or Neon's `DATABASE_URL_UNPOOLED`) — direct URL used by Prisma CLI for migrations.
 - `GEMINI_API_KEY` — optional. Without it, `/api/gemini/advisor` returns a clearly simulated fallback response.
-- `APP_URL`, `NEXT_PUBLIC_APP_URL` — application base URL.
+- `APP_URL`, `NEXT_PUBLIC_APP_URL` — application base URL used for canonical URLs and the sitemap.
 
-## What the demo actually does
+## Routes
 
-- Client-side catalog browsing, filtering, cart, wishlist, and checkout across mock products.
-- Simulated login, 2FA, roles, notifications, order tracking, and seller/admin dashboards over mock data.
-- Mock multi-currency conversion (display only, no real FX service).
-- AI shopping advisor calling `POST /api/gemini/advisor`; falls back to canned text when no key is configured.
+| Route | Source |
+|---|---|
+| `/` | Categories and newest products from Postgres |
+| `/category/[slug]` | Filtered catalog for one category |
+| `/products/[slug]` | Product detail, variants, stock, reviews (empty until reviews exist) |
+| `/search` | Full-text + trigram search with facets, sorting, pagination |
+| `/sitemap.xml`, `/robots.txt` | Generated from the live catalog / static rules |
+| `POST /api/gemini/advisor` | Optional Gemini advisor; simulated fallback without a key |
 
-Nothing is persisted by the UI and no payment is processed. Ratings, reviews, and sales figures shown are demo seed data from `data/mockData.ts`, not real customer data. The Prisma seed creates categories, products, variants, and coupons only; it deliberately does not invent reviews, ratings, orders, or sales.
+Search uses a generated Postgres `tsvector` column (title, brand, description) with a GIN index plus a `pg_trgm` title index for typos and partial matches.
 
-## Database setup
+## Data truth
+
+- Catalog prices, images, and stock come from the Prisma seed or admin data, not from `data/mockData.ts`.
+- The seed creates categories, products, variants, and coupons and labels them demo data. It deliberately invents no reviews, ratings, orders, or sales; product pages show an empty reviews state until real reviews exist.
+- All database money columns are integer paisa. Helpers live in `lib/money.ts`; never use floating-point taka.
+- The legacy demo screens (cart, checkout, seller analytics, order tracking) still display mock data and fixed display-only currency conversion. They are not connected to the database or a payment provider.
+
+## Tests
 
 ```bash
-# .env.local: DATABASE_URL (pooled) + DIRECT_URL or DATABASE_URL_UNPOOLED
-pnpm db:migrate
-pnpm db:seed
+pnpm test        # unit tests, no database needed
+pnpm test:e2e    # Playwright; starts `pnpm dev` against DATABASE_URL
 ```
 
-All money columns are integer paisa. Helpers live in `lib/money.ts`; never use floating-point taka.
+CI runs typecheck, lint, unit tests, and build, then a Playwright job against a seeded Postgres service.
 
 ## Deploy
 
-Vercel via `vercel.json` (`pnpm build`). Do not set `output: 'standalone'` in `next.config.ts`; it previously caused production timeouts on Vercel.
+Vercel via `vercel.json` (`pnpm build`). Set the Neon, Gemini, and app-URL variables in Vercel. Do not set `output: 'standalone'` in `next.config.ts`; it previously caused production timeouts on Vercel.
 
 ## License
 

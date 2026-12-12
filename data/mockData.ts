@@ -608,7 +608,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     isBestSeller: true,
     stock: 8,
     images: [
-      'https://images.unsplash.com/photo-1622979135225-d2ba269bc1df?w=900&auto=format&fit=crop&q=80',
+      'https://picsum.photos/seed/zshop-vr-headset/900/900',
       'https://images.unsplash.com/photo-1593508512255-86ab42a8e620?w=900&auto=format&fit=crop&q=80',
     ],
     description: 'Step into seamless mixed reality. Dual 4K micro-OLED displays with 120Hz refresh rate, high-resolution stereoscopic color passthrough, optical hand tracking, and spatial spatialized audio.',

@@ -14,6 +14,8 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import Image from 'next/image';
+import Link from 'next/link';
+import { slugify } from '@/lib/slug';
 
 interface ChatMessage {
   id: string;
@@ -43,7 +45,6 @@ export const AIAdvisorDrawer: React.FC = () => {
     products,
     user,
     cart,
-    setActiveProductDetail,
     formatPrice,
   } = useApp();
 
@@ -201,13 +202,10 @@ export const AIAdvisorDrawer: React.FC = () => {
                       const prod = products.find((p) => p.id === pid);
                       if (!prod) return null;
                       return (
-                        <button
-                          type="button"
+                        <Link
                           key={prod.id}
-                          onClick={() => {
-                            setActiveProductDetail(prod);
-                            setIsAdvisorOpen(false);
-                          }}
+                          href={`/products/${slugify(prod.title)}`}
+                          onClick={() => setIsAdvisorOpen(false)}
                           className="w-full text-left flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:border-amber-400 cursor-pointer transition-colors group"
                         >
                           <div className="flex items-center gap-2 min-w-0">
@@ -222,7 +220,7 @@ export const AIAdvisorDrawer: React.FC = () => {
                           <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 group-hover:underline shrink-0">
                             View →
                           </span>
-                        </button>
+                        </Link>
                       );
                     })}
                   </div>

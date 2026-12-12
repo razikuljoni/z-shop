@@ -1,6 +1,6 @@
 # AGENTS.md — Z Shop
 
-Single-page Next.js 15 App Router storefront. React 19, TypeScript (strict), Tailwind v4, optional Google Gemini advisor. The UI still runs on React context + mock data and resets on reload; a Prisma/Neon schema and demo seed exist but the storefront does not read them yet. Migrating to a real store phase by phase.
+Single-store Next.js 15 App Router e-commerce store. React 19, TypeScript (strict), Tailwind v4, Prisma 7 + Neon Postgres, optional Google Gemini advisor. Catalog routes are server-rendered from the database. Cart, auth, checkout, order tracking, and admin remain demo React context over `data/mockData.ts` and reset on reload; they are being migrated phase by phase.
 
 ## Commands
 
@@ -21,28 +21,36 @@ pnpm db:studio        # prisma studio
 
 `postinstall` runs `prisma generate` into `prisma/generated/` (gitignored).
 
-CI (`.github/workflows/ci.yml`) runs install → typecheck → lint → test → build, plus a Playwright job.
+CI (`.github/workflows/ci.yml`) runs install → typecheck → lint → test → build; the Playwright job starts a Postgres 17 service, runs `prisma migrate deploy` + `pnpm db:seed`, then `pnpm test:e2e`.
 
 ## Architecture
 
-- `app/page.tsx` — the entire UI. `AppProvider` wraps `MainContent`; view switching is `viewMode` (`home | catalog | orders | analytics | seller`). All global modals/drawers render here.
-- `context/useAppState.ts` (~600 lines) — every state value and action. `context/AppContext.tsx` exposes it through `useApp()`. Add global state/actions here; don't introduce a second store.
-- `components/` — feature folders: `cart/`, `checkout/`, `admin/`, `navbar/`, `product/`.
-- `hooks/` — `useCheckoutWizard` (4-step flow + 2FA), `useProductDetailState` (AI tabs), `use-mobile`.
-- `types/ecommerce.ts` — canonical data model.
-- `data/mockData.ts` — `INITIAL_PRODUCTS`, `INITIAL_ORDERS`, `INITIAL_USER`, `INITIAL_COUPONS`, `TRANSLATIONS`. All catalog/order data is mock; edits here, not to a DB.
-- `app/api/gemini/advisor/route.ts` — only backend route. Accepts `{ action, query, product?, browsingHistory?, pastPurchases?, context? }`, returns `{ success, text, isFallback }`.
+- **Live catalog routes** — `app/page.tsx` (home), `app/search`, `app/category/[slug]`, `app/products/[slug]`; all server components with `export const dynamic = 'force-dynamic'`.
+- `components/store/` — the live catalog UI (`StoreHeader`, `StoreFooter`, `StoreHome`, `CatalogView`, `CatalogFilters`, `ProductCard`, `ProductGallery`, `VariantPicker`, `ReviewSection`). Edit these for storefront changes; the older `components/*` feature folders are legacy demo UI.
+- `lib/catalog.ts` — raw SQL read layer: FTS + trigram search, category/price/rating/stock filters, facets, sort, pagination, product detail aggregates. `lib/catalog-params.ts` parses URL params (taka in URLs → paisa) and builds filter links.
+- `lib/slug.ts` (`slugify`, `categoryPath`, `productPath`), `lib/site.ts` (canonical base URL), `lib/prisma.ts` (Neon adapter singleton), `lib/money.ts` (paisa helpers).
+- `app/layout.tsx` — mounts `AppProvider`, `StoreHeader`, `StoreFooter`, and the legacy drawers (`CartDrawer`, `CheckoutModal`, `AuthModal`, `AIAdvisorDrawer`).
+- `context/useAppState.ts` (~600 lines) + `context/AppContext.tsx` — demo-only state (cart, wishlist, user, theme, currency) exposed via `useApp()`. Do not use it as catalog truth.
+- `data/mockData.ts` — legacy demo products/orders/user/coupons/translations; no longer the storefront catalog.
+- `types/ecommerce.ts` — shapes used by the legacy demo components.
+- `app/api/gemini/advisor/route.ts` — only API route. Accepts `{ action, query, product?, browsingHistory?, pastPurchases?, context? }`, returns `{ success, text, isFallback }`.
+- `app/sitemap.ts`, `app/robots.ts` — SEO generated from the live catalog.
 - `@/*` maps to the repo root (`tsconfig.json`); Vitest mirrors that alias in `vitest.config.mts`.
 
 ## Database
 
 - `prisma/schema.prisma` — Prisma 7 models (`User`, `Category`, `Product`, `Variant`, `Cart`, `CartItem`, `Coupon`, `Order`, `OrderItem`, `Review`, `WishlistItem`, `Address`). Money columns are integer paisa; order status enum is `PENDING_CONFIRMATION | CONFIRMED | SHIPPED | DELIVERED | CANCELLED | RETURNED`.
+- `Product.searchVector` is a generated stored `tsvector` (title A, brand B, description C) plus a `pg_trgm` title index, added in migration `20261212144507_catalog_search`. It is not writable through Prisma; change the generated expression via a migration.
 - `prisma.config.ts` — loads `.env.local`; CLI uses `DIRECT_URL` or Neon's `DATABASE_URL_UNPOOLED`; runtime uses pooled `DATABASE_URL` via `@prisma/adapter-neon` in `lib/prisma.ts`.
 - `prisma/seed.ts` — demo catalog/coupons from `data/mockData.ts`. Deliberately seeds no reviews/ratings/orders/sales. Run twice safely (upserts).
 - `lib/money.ts` — integer-paisa helpers (`toPaisa`, `formatBdt`, `percentOf`, `lineTotal`, `sumPaisa`). Use these; never add float money math.
 
 ## Gotchas
 
+- **Two UI families.** `components/store/*` renders the live database-backed catalog; the older `components/*` folders (including `components/ProductCard.tsx`, `components/ProductDetailModal.tsx`, `components/ProductGrid.tsx`) belong to the legacy demo shell and are mostly unused. Don't edit the wrong card.
+- **Catalog pages are `force-dynamic` on purpose.** They query Neon at request time so `pnpm build` works without a database. Don't remove the export unless you also make build-time DB access safe.
+- **E2E needs a seeded database.** `pnpm test:e2e` starts `pnpm dev` against `DATABASE_URL`; locally run `pnpm db:deploy && pnpm db:seed` first. CI provides a Postgres service.
+- **The AI advisor still uses the mock catalog** and links recommendations to real product URLs by slugifying mock titles; renaming a mock product can produce a 404 link.
 - **Prisma version is pinned to 7.9.1.** `prisma` `latest` is an 8.x RC and `7.10.1` has no trusted-publisher evidence, so `trustPolicy: no-downgrade` rejects both. Keep CLI, `@prisma/client`, and `@prisma/adapter-neon` on the same trusted version; do not bypass the policy.
 - **Install scripts are allowlisted.** `pnpm-workspace.yaml` lists `@prisma/engines`, `prisma`, `esbuild` under `onlyBuiltDependencies`; new native deps need an entry or their postinstall will be skipped.
 - **`prisma migrate reset` is blocked for AI agents** by Prisma's built-in guard. Ask the owner to run it; verify non-destructively with `migrate status` / `db seed` instead.
@@ -50,5 +58,5 @@ CI (`.github/workflows/ci.yml`) runs install → typecheck → lint → test →
 - **Gemini is optional in dev.** Without `GEMINI_API_KEY`, the route returns a simulated reply with `isFallback: true` (no error). The model string is hardcoded. Copy `.env.example` → `.env.local`.
 - **Dark mode** is the `.dark` class on `<html>`, toggled inside `useAppState`; Tailwind v4 uses the `@custom-variant dark` line in `app/globals.css` (no `tailwind.config`, no custom tokens).
 - **Remote images** are allowlisted to `picsum.photos` and `images.unsplash.com` in `next.config.ts`; add new hosts there.
-- **Money is currently display-only floats** from mock data. Production phases require integer paisa; don't extend the demo money model.
+- **Money:** DB catalog is integer paisa via `lib/money.ts`; the legacy drawers still hold display-only floats from mock data. Don't extend the mock money model or mix the two in new DB code.
 - Deploy is Vercel via `vercel.json` (`pnpm build`). Do not set `output: 'standalone'` in `next.config.ts` — it previously caused production timeouts.
