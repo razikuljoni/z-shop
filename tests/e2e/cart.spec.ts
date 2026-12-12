@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 
 test('cart requires a session', async ({ page }) => {
   await page.goto('/cart');
-  await expect(page).toHaveURL(/\/sign-in\?redirect_url=%2Fcart$/);
+  // Clerk may normalise the redirect target; accept the encoded or literal form.
+  await expect(page).toHaveURL(/\/sign-in\?redirect_url=(%2F|\/)cart$/);
 });
 
 test('signed-out visitors are asked to sign in before adding', async ({ page }) => {
