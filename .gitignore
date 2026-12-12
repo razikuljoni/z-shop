@@ -8,6 +8,9 @@ out/
 build/
 dist/
 
+# Prisma generated client
+prisma/generated/
+
 # Tests
 coverage/
 playwright-report/
