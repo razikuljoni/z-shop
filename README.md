@@ -2,7 +2,7 @@
 
 A single-store e-commerce storefront built with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Prisma 7, and Neon Postgres.
 
-The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction. Payments, order-lifecycle admin tools, wishlist, and admin writes are still shells or demo UI; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
+The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction, and admins walk orders through confirm → ship → deliver (cancel restores stock/coupon; delivery marks COD paid). Payments beyond COD, wishlist, and product/coupon editors are still shells or demo UI; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
 
 ## Run locally
 
@@ -30,6 +30,7 @@ pnpm dev                     # http://localhost:3000
 | `pnpm db:seed` | Insert labelled demo catalog/coupons; safe to run twice |
 | `pnpm check:cart` | Exercise the cart read/write layer against `DATABASE_URL` (creates and deletes a temp user) |
 | `pnpm check:checkout` | Exercise order placement against `DATABASE_URL` (temp user/coupon, restores stock) |
+| `pnpm check:orders` | Exercise admin order transitions against `DATABASE_URL` (temp user/coupon, restores stock) |
 | `pnpm db:reset` | Drop, re-migrate, and re-seed the dev database (**destructive**) |
 | `pnpm clean` | Remove `.next` |
 
@@ -57,7 +58,7 @@ Names only; never commit values. See `.env.example`.
 | `/checkout`, `/checkout/success` | COD checkout (saved or new address, coupon, note) and order confirmation |
 | `/sign-in`, `/sign-up` | Clerk sign-in and sign-up |
 | `/account`, `/account/addresses`, `/account/orders` | Signed-in profile, saved addresses, order history with breakdowns |
-| `/admin` | Admin-only product availability; non-admins get 404 |
+| `/admin` | Admin-only orders lifecycle + product availability; non-admins get 404 |
 | `/sitemap.xml`, `/robots.txt` | Generated from the live catalog / static rules |
 | `POST /api/gemini/advisor` | Optional Gemini advisor; simulated fallback without a key |
 
@@ -85,6 +86,13 @@ Search uses a generated Postgres `tsvector` column (title, brand, description) w
 - Delivery is a flat business constant in `lib/checkout-pricing.ts`: Inside Dhaka ৳60, Outside Dhaka ৳120. Discounts never exceed the subtotal.
 - On success you land on `/checkout/success?number=…`; the order also appears under `/account/orders` with its full breakdown. No payment is taken — confirmation is by phone.
 - `pnpm check:checkout` (`scripts/checkout-check.ts`) exercises this against `DATABASE_URL` with a temp user/coupon it deletes and restores stock.
+
+## Admin orders
+
+- `/admin` (admin role only; everyone else gets 404) lists recent orders with customer, items, total, payment status, and only the valid next actions for the current status.
+- Transitions live in `lib/order-lifecycle.ts`: `PENDING_CONFIRMATION → CONFIRMED → SHIPPED → DELIVERED`, with `CANCELLED` allowed only before shipment. `DELIVERED`/`CANCELLED` are terminal in this phase.
+- `lib/admin-orders.ts#transitionOrder` applies a move in one transaction guarded by the expected current status, so double-submits cannot double-apply. Cancelling restores variant stock and releases the coupon use; delivering a COD order marks it `PAID`.
+- `pnpm check:orders` (`scripts/order-lifecycle-check.ts`) exercises the matrix against `DATABASE_URL`, including no-double-restore on re-cancel.
 
 ## Data truth
 

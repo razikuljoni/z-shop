@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
+import { NEXT_ACTION_LABEL, ORDER_STATUS_LABEL, nextStatuses } from '@/lib/order-lifecycle';
+import { formatBdt } from '@/lib/money';
 import { prisma } from '@/lib/prisma';
-import { setProductStatus } from './actions';
+import { setOrderStatus, setProductStatus } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,18 +13,36 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   const user = await getCurrentUser();
   if (user?.role !== 'ADMIN') notFound();
 
-  const products = await prisma.product.findMany({
-    orderBy: { updatedAt: 'desc' },
-    take: 100,
-    include: {
-      category: { select: { name: true } },
-      variants: { select: { stock: true } },
-    },
-  });
+  const [{ error }, products, orders] = await Promise.all([
+    searchParams,
+    prisma.product.findMany({
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+      include: {
+        category: { select: { name: true } },
+        variants: { select: { stock: true } },
+      },
+    }),
+    prisma.order.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: { items: { select: { id: true, quantity: true } } },
+    }),
+  ]);
+  const errorMessage =
+    error === 'invalid-transition'
+      ? 'That status change is not allowed from the current status.'
+      : error === 'not-found'
+        ? 'Order not found.'
+        : undefined;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
@@ -30,7 +50,7 @@ export default async function AdminPage() {
         <div>
           <h1 className="text-2xl font-black">Admin</h1>
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            Product availability. Full product, order, and coupon tools arrive in later phases.
+            Orders and product availability. Product, coupon, and customer editors arrive in later phases.
           </p>
         </div>
         <a href="/account" className="text-sm font-semibold text-amber-700 dark:text-amber-400">
@@ -38,7 +58,93 @@ export default async function AdminPage() {
         </a>
       </div>
 
-      <div className="mt-6 overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+      {errorMessage && (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300"
+        >
+          {errorMessage}
+        </p>
+      )}
+
+      <h2 className="mt-8 text-lg font-black">Orders</h2>
+      {orders.length === 0 ? (
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">No orders yet.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-gray-200 dark:border-slate-800 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              <tr>
+                <th className="px-4 py-3">Order</th>
+                <th className="px-4 py-3">Customer</th>
+                <th className="px-4 py-3">Items</th>
+                <th className="px-4 py-3">Total</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((order) => {
+                const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+                return (
+                  <tr key={order.id} className="border-b border-gray-100 last:border-0 dark:border-slate-800 align-top">
+                    <td className="px-4 py-3">
+                      <span className="font-mono font-bold">{order.orderNumber}</span>
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">
+                        {order.createdAt.toLocaleDateString('en-BD', { dateStyle: 'medium' })}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {order.shippingName}
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">
+                        {order.shippingPhone} · {order.shippingCity}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">{itemCount}</td>
+                    <td className="px-4 py-3 font-bold">
+                      {formatBdt(order.total)}
+                      <span className="block text-xs font-normal text-gray-500 dark:text-gray-400">
+                        {order.paymentMethod} · {order.paymentStatus.replaceAll('_', ' ')}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold dark:bg-slate-800">
+                        {ORDER_STATUS_LABEL[order.status]}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {nextStatuses(order.status).map((to) => (
+                          <form key={to} action={setOrderStatus}>
+                            <input type="hidden" name="orderId" value={order.id} />
+                            <input type="hidden" name="status" value={to} />
+                            <button
+                              type="submit"
+                              className={
+                                to === 'CANCELLED'
+                                  ? 'rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 hover:border-red-400 dark:border-red-900 dark:text-red-400'
+                                  : 'rounded-lg border border-gray-300 px-2.5 py-1 text-xs font-semibold hover:border-amber-400 dark:border-slate-700'
+                              }
+                            >
+                              {NEXT_ACTION_LABEL[to] ?? to}
+                            </button>
+                          </form>
+                        ))}
+                        {nextStatuses(order.status).length === 0 && (
+                          <span className="text-xs text-gray-400">—</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h2 className="mt-8 text-lg font-black">Products</h2>
+      <div className="mt-3 overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-gray-200 dark:border-slate-800 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
             <tr>

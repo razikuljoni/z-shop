@@ -19,6 +19,7 @@
     "db:seed": "prisma db seed",
     "check:cart": "tsx scripts/cart-check.ts",
     "check:checkout": "tsx scripts/checkout-check.ts",
+    "check:orders": "tsx scripts/order-lifecycle-check.ts",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio"
   },
