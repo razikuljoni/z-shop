@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireAccountUser } from '@/lib/auth';
 import { placeOrder, type InlineShipping } from '@/lib/orders';
+import { notifyOrderPlaced } from '@/lib/order-notifications';
 import type { DeliveryZone } from '../../prisma/generated/client';
 
 function text(formData: FormData, key: string, max = 200): string {
@@ -48,6 +49,9 @@ export async function placeOrderAction(formData: FormData) {
 
   const result = await placeOrder(user.id, { addressId, shipping, couponCode, note });
   if (!result.ok) fail(result.reason);
+
+  // After commit only; best-effort and a no-op without Resend keys.
+  await notifyOrderPlaced(result.orderId);
 
   revalidatePath('/cart');
   revalidatePath('/', 'layout');

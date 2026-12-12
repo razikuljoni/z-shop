@@ -6,6 +6,7 @@ import { requireAdmin } from '@/lib/auth';
 import { transitionOrder } from '@/lib/admin-orders';
 import { setReviewVisible } from '@/lib/reviews';
 import { approveReturn, rejectReturn } from '@/lib/returns';
+import { notifyOrderStatus, notifyReturnDecided } from '@/lib/order-notifications';
 import { prisma } from '@/lib/prisma';
 import type { OrderStatus, ProductStatus } from '../../prisma/generated/client';
 
@@ -49,6 +50,8 @@ export async function setOrderStatus(formData: FormData) {
     redirect(`/admin?error=${encodeURIComponent(result.reason)}`);
   }
 
+  await notifyOrderStatus(orderId);
+
   revalidatePath('/admin');
   revalidatePath('/account/orders');
 }
@@ -77,6 +80,7 @@ export async function approveReturnAction(formData: FormData) {
   const result = await approveReturn(returnId);
   if (!result.ok) redirect(`/admin?error=${encodeURIComponent(result.reason)}`);
 
+  await notifyReturnDecided(returnId);
   revalidatePath('/admin');
   revalidatePath('/account/orders');
 }
@@ -88,6 +92,8 @@ export async function rejectReturnAction(formData: FormData) {
 
   const result = await rejectReturn(returnId);
   if (!result.ok) redirect(`/admin?error=${encodeURIComponent(result.reason)}`);
+
+  await notifyReturnDecided(returnId);
 
   revalidatePath('/admin');
   revalidatePath('/account/orders');
