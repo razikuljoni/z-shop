@@ -1,8 +1,17 @@
 import { PrismaNeon } from '@prisma/adapter-neon';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../prisma/generated/client';
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 let instance: PrismaClient | undefined;
+
+/** Neon URLs use the serverless driver; plain Postgres (CI, local) uses node-postgres. */
+export function createPrismaClient(connectionString: string): PrismaClient {
+  const adapter = /neon\.tech/i.test(connectionString)
+    ? new PrismaNeon({ connectionString })
+    : new PrismaPg({ connectionString });
+  return new PrismaClient({ adapter });
+}
 
 function client(): PrismaClient {
   if (globalForPrisma.prisma) return globalForPrisma.prisma;
@@ -13,7 +22,7 @@ function client(): PrismaClient {
     throw new Error('DATABASE_URL is not set. Add the pooled Neon URL to .env.local.');
   }
 
-  instance = new PrismaClient({ adapter: new PrismaNeon({ connectionString }) });
+  instance = createPrismaClient(connectionString);
   if (process.env.NODE_ENV !== 'production') {
     globalForPrisma.prisma = instance;
   }

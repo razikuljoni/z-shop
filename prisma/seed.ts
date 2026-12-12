@@ -1,6 +1,5 @@
 import { config } from 'dotenv';
-import { PrismaNeon } from '@prisma/adapter-neon';
-import { PrismaClient } from './generated/client';
+import { createPrismaClient } from '../lib/prisma';
 import { CATEGORIES, INITIAL_COUPONS, INITIAL_PRODUCTS } from '../data/mockData';
 import { toPaisa } from '../lib/money';
 
@@ -10,8 +9,7 @@ if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL is not set. Add the pooled Neon URL to .env.local.');
 }
 
-const adapter = new PrismaNeon({ connectionString: process.env.DATABASE_URL });
-const prisma = new PrismaClient({ adapter });
+const prisma = createPrismaClient(process.env.DATABASE_URL);
 
 function slugify(value: string): string {
   return value
