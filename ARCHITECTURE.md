@@ -1,6 +1,6 @@
 # Z Shop — Architecture
 
-This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, admin (Phase 6) walks orders through their lifecycle, reviews (Phase 7) let delivered buyers rate items, and admin (Phase 8) edits products, variants, and coupons. Payments beyond COD, wishlist, and returns are still demo UI or shells.
+This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, admin (Phase 6) walks orders through their lifecycle, reviews (Phase 7) let delivered buyers rate items, and admin (Phase 8) edits products, variants, and coupons. wishlist (Phase 9) persists per user. Payments beyond COD and returns are still demo UI or shells.
 
 ## Runtime shape
 
@@ -145,9 +145,17 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 4. Every action calls `requireAdmin()` before any write; failures redirect back with `?error=`.
 5. `scripts/admin-catalog-check.ts` (`pnpm check:admin`) exercises the libraries against `DATABASE_URL`.
 
+## Wishlist
+
+1. `lib/wishlist.ts` owns reads/writes: toggle (only `ACTIVE` products can be added), owner-scoped remove, counts, id sets for cards, and the account-page list with live price/stock/rating.
+2. Hearts render on product cards (home/category/search via a `wishlistedIds` set from the server page) and as a labelled toggle on the product page. The card root is a `div` with the toggle as a sibling overlay, never nested inside the link.
+3. `app/wishlist/actions.ts` sends signed-out visitors to sign-in with `redirect_url` back to the referer path; signed-in toggles revalidate the layout so header/card/page agree.
+4. Header badge is the server-rendered `WishlistLink` next to the cart slot; `/account/wishlist` shows drafts as unavailable instead of hiding them silently.
+5. `scripts/wishlist-check.ts` (`pnpm check:wishlist`) exercises toggle/load/cross-user/draft rejection against `DATABASE_URL`.
+
 ## Known limitations
 
-- Wishlist, payments beyond COD, email, returns, and admin writes beyond order status/product availability are not implemented against the database.
+- Payments beyond COD, email, and returns are not implemented against the database.
 - Checkout requires a signed-in Clerk user and a deliverable cart; there is no guest checkout.
 - The cart requires a signed-in Clerk user; there is no guest cart or login-time merge.
 - Admin can move orders forward, toggle product availability, edit products/variants/coupons, and moderate reviews; delivered orders cannot be returned through the UI yet.
