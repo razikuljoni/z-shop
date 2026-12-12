@@ -161,9 +161,16 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 4. Admins approve/reject from `/admin` (`requireAdmin` first); the normal forward-only transition table still has no exits from `DELIVERED`.
 5. `scripts/return-check.ts` (`pnpm check:returns`) exercises the whole loop against `DATABASE_URL`.
 
+## Email notifications
+
+1. `lib/email.ts` posts to `https://api.resend.com/emails` with fetch (no SDK). `emailConfigured()` requires `RESEND_API_KEY` and `EMAIL_FROM`/`RESEND_FROM`; otherwise `sendEmail` returns `not-configured` without any network call.
+2. Builders (`buildOrderPlacedEmail`, `buildOrderStatusEmail`) produce text + HTML with all user-supplied strings escaped (`escapeHtml`) — item titles and names are attacker-controlled.
+3. `lib/order-notifications.ts` loads the order after commit and is called from checkout placement, admin status transitions, and return decisions. Every notify path catches and logs; email can never fail an order flow.
+4. `scripts/email-check.ts` (`pnpm check:email`) verifies builders/escaping locally and only sends a real mail when configured and `EMAIL_CHECK_TO` is set.
+
 ## Known limitations
 
-- Payments beyond COD and email are not implemented against the database.
+- Payments beyond COD are not implemented. Email is implemented but inactive until Resend keys + a verified sending domain are configured.
 - Checkout requires a signed-in Clerk user and a deliverable cart; there is no guest checkout.
 - The cart requires a signed-in Clerk user; there is no guest cart or login-time merge.
 - Admin can move orders forward, toggle product availability, edit products/variants/coupons, and moderate reviews; delivered orders cannot be returned through the UI yet.
