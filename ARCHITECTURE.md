@@ -1,101 +1,79 @@
-# Z Shop — System Architecture & Production Documentation
+# Z Shop — Architecture (current demo)
 
-This document outlines the architecture, data models, state flows, API specifications, and production readiness guidelines for the **Z Shop** e-commerce platform.
+This document describes what the repository actually contains today. It is intentionally modest: the app is a client-side storefront demo, not a production commerce backend.
 
----
-
-## 🌐 Live Production Links
-- **Production Site**: [https://z-shop-online.vercel.app](https://z-shop-online.vercel.app)
-- **Vercel Dashboard**: [https://vercel.com/razikuljoni/z-shop](https://vercel.com/razikuljoni/z-shop)
-- **GitHub Repository**: [https://github.com/razikuljoni/z-shop](https://github.com/razikuljoni/z-shop)
-
----
-
-## 🏗️ Architecture Overview
-
-Z Shop follows modern Next.js 15 App Router paradigms, utilizing client-side React 19 state management for seamless real-time UI updates alongside serverless API handlers.
+## Runtime shape
 
 ```text
-┌────────────────────────────────────────────────────────────────────────┐
-│                               Client UI                                │
-│  (React 19 / Tailwind v4 / Framer Motion / Lucide Icons / Recharts)   │
-└──────────────┬───────────────────┬──────────────────────┬──────────────┘
-               │                   │                      │
-    State & Actions     Cart & Checkout Context      AI Chat UI
-               │                   │                      │
-               ▼                   ▼                      ▼
-┌─────────────────────────┐  ┌───────────┐      ┌─────────────────────────┐
-│ Local State / Storage   │  │ Mock Data │      │ Next.js Serverless API  │
-│ Currency, Auth, Roles   │  │ Data Store│      │ /api/gemini/advisor     │
-└─────────────────────────┘  └───────────┘      └──────────┬──────────────┘
-                                                           │
-                                                @google/genai SDK
-                                                           │
-                                                           ▼
-                                                ┌─────────────────────┐
-                                                │ Google Gemini API   │
-                                                └─────────────────────┘
+Browser
+  app/page.tsx ('use client')
+    AppProvider (context/AppContext.tsx)
+      useAppState (context/useAppState.ts)  ← all UI state
+        data/mockData.ts                    ← demo products, orders, user, reviews, translations
+    components/*                            ← storefront, drawers, modals, admin/seller views
+
+Server
+  app/api/gemini/advisor/route.ts           ← POST only, optional Gemini call
 ```
 
----
+- `app/page.tsx` is the only page. It renders every view and switches on `viewMode` (`home`, `catalog`, `orders`, `analytics`, `seller`).
+- `context/useAppState.ts` owns products, cart, saved items, wishlist, orders, user/roles, 2FA, notifications, language, currency, theme, and computed totals.
+- `context/AppContext.tsx` exposes that state through `useApp()`.
+- There is no persistence layer. Reloading resets state to `INITIAL_*` constants.
+- `app/layout.tsx` only loads global CSS and metadata.
 
-## 🧩 Core Data Models
+## Data model
 
-Defined in `types/ecommerce.ts`:
+`types/ecommerce.ts` is the source of truth. Key shapes:
 
-- **Product**: `id`, `name`, `description`, `price`, `originalPrice`, `category`, `image`, `rating`, `reviewCount`, `stock`, `isFeatured`, `isBestSeller`, `tags`, `specs`.
-- **CartItem**: Extends `Product` with `quantity` and selected variations.
-- **Order**: `id`, `date`, `items`, `totalAmount`, `status` (`pending` | `processing` | `shipped` | `delivered`), `shippingAddress`, `trackingNumber`, `estimatedDelivery`, `currentLocation`.
-- **User**: `id`, `name`, `email`, `role` (`customer` | `seller` | `admin`), `avatar`, `twoFactorEnabled`, `currencyPreference`.
-- **Currency**: Supported symbols and conversion rates (`USD`, `EUR`, `GBP`, `BDT`, `JPY`).
+- `Product`: `id`, `slug`-like `id` usage, `title`, `brand`, `category`, `price`, `originalPrice`, `rating`, `reviewCount`, `stock`, `images`, `description`, `features`, `specifications`, `reviews`, optional `variants`.
+- `ProductVariant`: `id`, `name`, `priceDelta`, `stock`, `attributes`, optional `image`.
+- `CartItem`: a product snapshot plus `quantity`, optional variant and gift fields.
+- `Order`: `id`, `date`, `items`, `totalAmount`, `status` (`Pending` | `Processing` | `Shipped` | `Delivered`), address, tracking fields.
+- `UserProfile`: `id`, `name`, `email`, `role` (`customer` | `seller` | `admin`), `twoFactorEnabled`, currency preference.
+- `Coupon`, `PushNotification`, `ShippingAddress`, `SupportedCurrency`, `SupportedLanguage`.
 
----
+All money is plain numbers in the demo. The planned production schema switches to integer paisa; do not build new features on floating-point money.
 
-## 📡 API Endpoints
+## Gemini advisor API
 
-### `POST /api/gemini/advisor`
+`POST /api/gemini/advisor`
 
-Communicates with Google Gemini API to generate personalized product recommendations and answer customer queries.
+Request:
 
-- **Request Body**:
-  ```json
-  {
-    "prompt": "Recommend a laptop under $1000 for coding and light gaming.",
-    "context": { "category": "Electronics", "currency": "USD" }
-  }
-  ```
-- **Response**:
-  ```json
-  {
-    "reply": "Based on your criteria, here are top picks...",
-    "recommendedProductIds": ["prod_001", "prod_004"]
-  }
-  ```
+```json
+{
+  "action": "recommendations" | "review_summary" | "product_qa",
+  "query": "string",
+  "product": { "...": "optional product snapshot" },
+  "browsingHistory": ["optional"],
+  "pastPurchases": ["optional"],
+  "context": { "optional": true }
+}
+```
 
----
+Response: `{ "success": true, "text": "...", "isFallback": boolean }`.
 
-## 🛡️ Production Readiness Checklist
+Without `GEMINI_API_KEY`, or if the SDK call fails, the route returns a simulated response with `isFallback: true`. It never returns an error status, so the UI always has something to show.
 
-Before pushing to production or initiating deployment pipelines:
+## Styling and UI
 
-- [x] **TypeScript Validation**: `pnpm build` checks type validity across all components and API routes.
-- [x] **Linting**: ESLint flat config passing cleanly with zero errors.
-- [x] **React Doctor Score**: 100/100 (0 errors, 0 warnings).
-- [x] **Vercel Engine Config**: `vercel.json` and `next.config.ts` optimized for serverless edge execution (no standalone collision).
-- [x] **Environment Variables**: `.env.example` provided with instructions for `GEMINI_API_KEY`, `APP_URL`, and `NEXT_PUBLIC_APP_URL`.
-- [x] **Asset Bundling**: Next.js automatic image and static page optimization enabled.
-- [x] **Repository Governance**: Clean `.gitignore` masking `.env*`, build caches, and developer tooling logs.
-- [x] **Licensing**: Standard open-source MIT License attached.
+- Tailwind CSS v4 via `@tailwindcss/postcss`; the only global CSS is `app/globals.css` with `@import "tailwindcss"` and a `.dark` custom variant. No `tailwind.config` file.
+- Dark mode is a `dark` class on `<html>`, toggled by `useAppState`.
+- Icons: `lucide-react`. Animation: `motion`. Charts: `recharts` (demo analytics only). Confetti: `canvas-confetti`.
+- Remote images are allowlisted in `next.config.ts` to `picsum.photos` and `images.unsplash.com`.
 
----
+## Quality gates
 
-## 🚀 Deployment Instructions (Vercel)
+- `pnpm typecheck` — `tsc --noEmit`
+- `pnpm lint` — ESLint flat config; also runs during `next build`
+- `pnpm test` — Vitest unit tests in `tests/unit`
+- `pnpm test:e2e` — Playwright tests in `tests/e2e`
+- GitHub Actions runs all of the above on pushes and pull requests.
 
-### Environment Setup Checklist
-1. Select Node.js 18+ / 20+ in Vercel project settings.
-2. Add environment variables in Vercel host settings:
-   - `GEMINI_API_KEY`: Your Gemini API key from Google AI Studio.
-   - `APP_URL`: `https://z-shop-online.vercel.app`
-   - `NEXT_PUBLIC_APP_URL`: `https://z-shop-online.vercel.app`
-3. Set build command: `pnpm build`.
-4. Set output directory: `.next`.
+## Known limitations
+
+- No database, no real auth, no real order lifecycle, no payments, no email.
+- Admin/seller analytics, order tracking, reviews, and ratings are simulated from mock data.
+- Multi-currency is display-only with fixed rates in mock data.
+- Single route plus one API endpoint; no multi-vendor marketplace.

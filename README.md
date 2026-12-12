@@ -1,154 +1,50 @@
-# Z Shop — Next-Gen E-Commerce Platform & AI Shopping Assistant
+# Z Shop
 
-[![Live Production](https://img.shields.io/badge/Live_Demo-z--shop--online.vercel.app-000000?style=flat-square&logo=vercel)](https://z-shop-online.vercel.app)
-[![Next.js](https://img.shields.io/badge/Next.js-15.5-black?style=flat-square&logo=next.js)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19.0-61DAFB?style=flat-square&logo=react)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.1-38BDF8?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
-[![Gemini AI](https://img.shields.io/badge/Google_Gemini-2.21-4285F4?style=flat-square&logo=google-gemini)](https://aistudio.google.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+A demo single-store e-commerce storefront built with Next.js 15 (App Router), React 19, TypeScript, and Tailwind CSS v4.
 
-Z Shop is a production-ready, full-stack Amazon-scale e-commerce platform built with Next.js 15, React 19, TypeScript, Tailwind CSS v4, and Google Gemini AI. It combines real-time inventory management, multi-currency support, interactive live order tracking, seller admin analytics, and an integrated Gemini AI Shopping Advisor.
+This repository is currently a **front-end demo**. There is no database, authentication provider, or order backend: products, orders, users, reviews, and analytics come from mock data in `data/mockData.ts`, and all state lives in a React context that resets on page reload. The only server route is the optional Gemini-powered shopping advisor. Work is in progress to replace the demo with a real Prisma/Neon/Clerk store.
 
-🌐 **Live Production URL**: [https://z-shop-online.vercel.app](https://z-shop-online.vercel.app)  
-⚡ **Vercel Project Dashboard**: [https://vercel.com/razikuljoni/z-shop](https://vercel.com/razikuljoni/z-shop)
+## Run locally
 
----
-
-## 🌟 Key Features
-
-### 🛒 Customer Experience
-- **Interactive Product Catalog**: Grid view with category filtering, search, sorting, and tag-based discovery.
-- **Detailed Product Modals**: Rich product previews with image galleries, customer reviews, stock availability, and specs.
-- **Smart Shopping Cart**: Slide-out cart drawer with quantity adjustments, promo codes, fee calculation, and multi-item checkout.
-- **Multi-Step Checkout**: Shipping address, payment method selection (Credit Card, PayPal, Crypto, COD), order summary, and instant receipt generation.
-- **Live Order Tracking**: Interactive order timeline with map visualization, driver status, and live step updates.
-- **Multi-Currency Localization**: Instant price conversion between USD ($), EUR (€), GBP (£), BDT (৳), and JPY (¥).
-- **Personalized Customer Analytics**: Visual insights on user spending, saved categories, order trends, and rewards.
-
-### 🤖 AI Shopping Advisor (Google Gemini)
-- **Real-Time Product Recommendations**: Context-aware AI recommendations based on user preferences and search query.
-- **Interactive AI Drawer**: Chat interface for instant shopping advice, gift selection, and technical product comparisons.
-- **Serverless API Integration**: Secure Next.js API route communicating directly with `@google/genai` SDK.
-
-### 🛡️ Security & Authentication
-- **Simulated 2FA & Auth**: Login/Signup flow with Two-Factor Authentication (OTP verification modal).
-- **Role-Based Access**: Seamless toggling between Customer view, Seller view, and Admin management dashboard.
-
-### 📊 Admin & Seller Management Dashboard
-- **Store Performance Metrics**: Gross sales, order volume, visitor conversion rate, and average order value (AOV).
-- **Interactive Charts**: Powered by Recharts for monthly revenue and category sales breakdown.
-- **Inventory Control**: Real-time stock status monitoring, out-of-stock alerts, and restocking actions.
-- **Order Pipeline Management**: Admin capability to update order status (Pending → Processing → Shipped → Delivered).
-
----
-
-## 🏗️ Tech Stack
-
-- **Framework**: [Next.js 15](https://nextjs.org/) (App Router)
-- **UI Library**: [React 19](https://react.dev/)
-- **Language**: [TypeScript 5.9](https://www.typescriptlang.org/)
-- **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) with `@tailwindcss/postcss`
-- **AI / LLM**: [Google Gemini API (`@google/genai`)](https://aistudio.google.com/)
-- **Icons & Motion**: [Lucide React](https://lucide.dev/), [Framer Motion](https://motion.dev/)
-- **Charts & Visualizations**: [Recharts](https://recharts.org/)
-- **Forms & Validation**: React Hook Form with Zod (`@hookform/resolvers`)
-- **Effects**: `canvas-confetti` for purchase celebratory animations
-- **Deployment**: [Vercel](https://vercel.com/) (Serverless Next.js engine)
-
----
-
-## 🚀 Production Deployment (Vercel)
-
-### Live Application Links
-- **Production Site**: [https://z-shop-online.vercel.app](https://z-shop-online.vercel.app)
-- **Vercel Console**: [https://vercel.com/razikuljoni/z-shop](https://vercel.com/razikuljoni/z-shop)
-
-### Vercel Configuration & Fixes
-To prevent Vercel connection timeouts (`ERR_CONNECTION_TIMED_OUT`) and blank page issues:
-1. **Next.js Output**: Do NOT set `output: 'standalone'` in `next.config.ts`. Vercel automatically manages Next.js serverless functions natively.
-2. **Environment Variables**: In Vercel Project Settings > Environment Variables, add:
-   - `GEMINI_API_KEY`: Your Google Gemini API key from [Google AI Studio](https://aistudio.google.com/).
-   - `APP_URL`: `https://z-shop-online.vercel.app`
-   - `NEXT_PUBLIC_APP_URL`: `https://z-shop-online.vercel.app`
-3. **Build Settings**: Framework: `Next.js`, Build Command: `pnpm build`, Output Directory: `.next`.
-
----
-
-## ⚡ Quick Start & Local Setup
-
-### Prerequisites
-
-Ensure you have the following installed on your machine:
-- **Node.js**: `v18.0.0` or higher
-- **Package Manager**: `pnpm` (recommended) or `npm` / `yarn` / `bun`
-
-### 1. Clone Repository
-
-```bash
-git clone https://github.com/razikuljoni/z-shop.git
-cd z-shop
-```
-
-### 2. Install Dependencies
-
-Using **pnpm** (preferred):
 ```bash
 pnpm install
+cp .env.example .env.local   # optional; the app runs without keys
+pnpm dev                     # http://localhost:3000
 ```
 
-Or using **npm**:
-```bash
-npm install
-```
+## Scripts
 
-### 3. Set Up Environment Variables
+| Command | Description |
+|---|---|
+| `pnpm dev` | Start the Next.js dev server |
+| `pnpm build` | Production build (includes TypeScript checking) |
+| `pnpm start` | Serve the production build |
+| `pnpm lint` | Run ESLint (flat config) |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm test` | Run Vitest unit tests |
+| `pnpm test:e2e` | Run Playwright end-to-end tests (installs Chromium on first run) |
+| `pnpm clean` | Remove `.next` |
 
-Copy `.env.example` to create `.env.local`:
+## Environment
 
-```bash
-cp .env.example .env.local
-```
+Names only; never commit values. See `.env.example`.
 
-Open `.env.local` and configure your API key and APP URL:
+- `GEMINI_API_KEY` — optional. Without it, `/api/gemini/advisor` returns a clearly simulated fallback response.
+- `APP_URL`, `NEXT_PUBLIC_APP_URL` — application base URL.
 
-```env
-GEMINI_API_KEY="your_actual_gemini_api_key"
-APP_URL="http://localhost:3000"
-NEXT_PUBLIC_APP_URL="http://localhost:3000"
-```
+## What the demo actually does
 
-### 4. Run Development Server
+- Client-side catalog browsing, filtering, cart, wishlist, and checkout across mock products.
+- Simulated login, 2FA, roles, notifications, order tracking, and seller/admin dashboards over mock data.
+- Mock multi-currency conversion (display only, no real FX service).
+- AI shopping advisor calling `POST /api/gemini/advisor`; falls back to canned text when no key is configured.
 
-```bash
-pnpm dev
-```
+Nothing is persisted and no payment is processed. Ratings, reviews, and sales figures shown are demo seed data from `data/mockData.ts`, not real customer data.
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+## Deploy
 
----
+Vercel via `vercel.json` (`pnpm build`). Do not set `output: 'standalone'` in `next.config.ts`; it previously caused production timeouts on Vercel.
 
-## 🛠️ Available Scripts
+## License
 
-| Command (pnpm) | Command (npm) | Description |
-|---|---|---|
-| `pnpm dev` | `npm run dev` | Starts Next.js development server at `localhost:3000` |
-| `pnpm build` | `npm run build` | Builds optimized production distribution |
-| `pnpm start` | `npm run start` | Runs production server after build |
-| `pnpm lint` | `npm run lint` | Runs ESLint type checks and code quality rules |
-| `pnpm clean` | `npm run clean` | Cleans `.next` build cache |
-
----
-
-## 📄 License
-
-Distributed under the MIT License. See [`LICENSE`](LICENSE) for more information.
-
----
-
-## 👤 Author & Support
-
-Developed with ❤️ by **MD Razikul Islam Joni**
-- GitHub: [@razikuljoni](https://github.com/razikuljoni)
-- Repository: [github.com/razikuljoni/z-shop](https://github.com/razikuljoni/z-shop)
-- Live Production: [https://z-shop-online.vercel.app](https://z-shop-online.vercel.app)
+MIT. See [LICENSE](LICENSE).

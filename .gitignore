@@ -8,6 +8,14 @@ out/
 build/
 dist/
 
+# Tests
+coverage/
+playwright-report/
+test-results/
+
+# TypeScript
+*.tsbuildinfo
+
 # Logs
 *.log
 npm-debug.log*
