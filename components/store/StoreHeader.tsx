@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Search, ShoppingCart, User as UserIcon, Sparkles, Sun, Moon, Menu } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { AccountControl } from './AccountControl';
 
 const NAV_CATEGORIES = [
   { label: 'Electronics', slug: 'electronics' },
@@ -14,7 +15,8 @@ const NAV_CATEGORIES = [
 ];
 
 export function StoreHeader() {
-  const { theme, toggleTheme, cartCount, setIsCartOpen, setIsAuthOpen, setIsAdvisorOpen, user } = useApp();
+  const { theme, toggleTheme, cartCount, setIsCartOpen, setIsAdvisorOpen } = useApp();
+  const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   return (
     <header className="sticky top-0 z-40 w-full shadow-md select-none">
@@ -60,16 +62,18 @@ export function StoreHeader() {
             {theme === 'dark' ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
           </button>
 
-          <button
-            onClick={() => setIsAuthOpen(true)}
-            className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded border border-transparent hover:border-amber-400 text-left transition-colors"
-            aria-label="Account"
-          >
-            <UserIcon size={18} className="text-gray-300" />
-            <span className="text-xs font-bold text-white max-w-[80px] truncate">
-              {user.name.split(' ')[0] || 'Sign in'}
-            </span>
-          </button>
+          {clerkEnabled ? (
+            <AccountControl />
+          ) : (
+            <Link
+              href="/sign-in"
+              className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded border border-transparent hover:border-amber-400 text-left transition-colors"
+              aria-label="Sign in"
+            >
+              <UserIcon size={18} className="text-gray-300" />
+              <span className="text-xs font-bold text-white">Sign in</span>
+            </Link>
+          )}
 
           <button
             onClick={() => setIsCartOpen(true)}

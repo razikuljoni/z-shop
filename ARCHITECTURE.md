@@ -1,27 +1,39 @@
 # Z Shop — Architecture
 
-This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres; transactional flows (cart, auth, checkout, orders, admin) are still demo UI.
+This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres and authentication (Phase 3) is Clerk with mirrored `User` rows; cart, checkout, order lifecycle, payments, and admin writes are still demo UI or shells.
 
 ## Runtime shape
 
 ```text
 Browser
   app/layout.tsx
+    ClerkProvider (only when both Clerk keys are set)     ← sessions, sign-in, sign-up
     AppProvider (context/AppContext.tsx → useAppState)   ← legacy demo state for drawers/modals
-    StoreHeader / StoreFooter                            ← server components
+    StoreHeader / StoreFooter                            ← header reads account state
     <main> app/page.tsx, app/search, app/category/[slug], app/products/[slug]
       lib/catalog-params.ts → lib/catalog.ts → lib/prisma.ts → Neon Postgres
-    CartDrawer, CheckoutModal, AuthModal, AIAdvisorDrawer  ← client demo shells
+    CartDrawer, CheckoutModal, AIAdvisorDrawer            ← client demo shells
 
 Server
+  middleware.ts                     ← clerkMiddleware (pass-through without keys)
+  lib/auth.ts                       ← getCurrentUser / requireAccountUser / requireAdmin
+  app/account/*, app/admin/*        ← Clerk-guarded pages and server actions
   app/api/gemini/advisor/route.ts   ← optional Gemini call with simulated fallback
   app/sitemap.ts, app/robots.ts     ← SEO generated from the live catalog
 ```
 
 - Catalog pages are server components with `export const dynamic = 'force-dynamic'`; they query the database on every request.
 - `app/page.tsx` renders `components/store/StoreHome.tsx`; it no longer switches SPA views.
-- `context/useAppState.ts` still owns cart, wishlist, user/session, notifications, theme, currency, and the legacy order/admin dashboards. Those screens are demo-only and reset on reload.
-- `app/layout.tsx` mounts the header, footer, and the legacy drawers (cart, checkout, auth, AI advisor) around every route.
+- `context/useAppState.ts` still owns cart, wishlist, notifications, theme, currency, and the legacy order/admin dashboards. Those screens are demo-only and reset on reload. Its demo `user` is no longer rendered by the header.
+- `app/layout.tsx` mounts the header, footer, and the legacy drawers (cart, checkout, AI advisor) around every route. `AuthModal` was replaced by Clerk.
+
+## Authentication
+
+1. `middleware.ts` runs `clerkMiddleware()` when both Clerk keys exist, otherwise a pass-through so the public catalog still builds and runs without secrets.
+2. `lib/auth.ts` `getCurrentUser()` reads the Clerk session (`auth()` + `currentUser()`), derives `role` from `publicMetadata.role` (`lib/roles.ts`: only the literal `admin` counts), and upserts the `User` row by `clerkId`. The result is wrapped in React `cache` so a layout and page share one lookup per request.
+3. `requireAccountUser()` redirects signed-out visitors to `/sign-in`; `requireAdmin()` throws before any mutation runs. `/admin` returns 404 for signed-in non-admins instead of revealing the route.
+4. `/sign-in` and `/sign-up` render Clerk's components; when keys are missing they show a configuration message rather than crashing.
+5. Changing a role in Clerk takes effect on the next request — no re-login and no client-supplied role.
 
 ## Catalog read path
 
@@ -47,7 +59,7 @@ The `Product.searchVector` column is a stored generated `tsvector` weighting tit
 
 ## Legacy demo state
 
-`types/ecommerce.ts` remains the shape used by the demo drawers and admin views (`Product` with `title`/`images`/`reviews`, `CartItem`, `Order`, `UserProfile`, `Coupon`, `PushNotification`). `data/mockData.ts` supplies `INITIAL_PRODUCTS`, `INITIAL_ORDERS`, `INITIAL_USER`, `INITIAL_COUPONS`, and translations. None of it is persisted, and its ratings/reviews are not rendered on catalog pages. The AI advisor still recommends from this mock catalog and links to real product URLs by slugifying the mock title.
+`types/ecommerce.ts` remains the shape used by the demo drawers and admin views (`Product` with `title`/`images`/`reviews`, `CartItem`, `Order`, `UserProfile`, `Coupon`, `PushNotification`). `data/mockData.ts` supplies `INITIAL_PRODUCTS`, `INITIAL_ORDERS`, `INITIAL_USER`, `INITIAL_COUPONS`, and translations. None of it is persisted, and its ratings/reviews are not rendered on catalog pages. The AI advisor still recommends from this mock catalog and links to real product URLs by slugifying the mock title. Real signed-in identity never comes from this file.
 
 ## Gemini advisor API
 
@@ -91,9 +103,9 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 
 ## Known limitations
 
-- Cart, wishlist, auth, checkout, order lifecycle, payments, email, and admin mutations are not implemented against the database.
-- Catalog is read-only; there is no admin product editor.
-- No real sessions or roles; `context/useAppState.ts` simulates them.
+- Cart, wishlist, checkout, order lifecycle, payments, email, and admin writes are not implemented against the database.
+- Admin is read-only over products plus an availability toggle; there is no product/order/coupon editor.
+- Roles come from Clerk `publicMetadata.role`; the demo context has no roles.
 - Reviews are read-only and empty until Phase 7; the catalog shows no invented ratings.
 - Multi-currency in the legacy demo is display-only with fixed rates.
 - Single store, single seller; no multi-vendor marketplace.
