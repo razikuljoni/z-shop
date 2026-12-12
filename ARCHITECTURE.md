@@ -1,6 +1,6 @@
 # Z Shop — Architecture
 
-This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, admin (Phase 6) walks orders through their lifecycle, reviews (Phase 7) let delivered buyers rate items, and admin (Phase 8) edits products, variants, and coupons. wishlist (Phase 9) persists per user. Payments beyond COD and returns are still demo UI or shells.
+This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, admin (Phase 6) walks orders through their lifecycle, reviews (Phase 7) let delivered buyers rate items, and admin (Phase 8) edits products, variants, and coupons. wishlist (Phase 9) persists per user. Payments beyond COD is still a demo shell.
 
 ## Runtime shape
 
@@ -153,9 +153,17 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 4. Header badge is the server-rendered `WishlistLink` next to the cart slot; `/account/wishlist` shows drafts as unavailable instead of hiding them silently.
 5. `scripts/wishlist-check.ts` (`pnpm check:wishlist`) exercises toggle/load/cross-user/draft rejection against `DATABASE_URL`.
 
+## Returns
+
+1. `ReturnRequest` (migration `20261212164443_add_returns`): whole-order returns with `PENDING | APPROVED | REJECTED`. Note that migration was hand-trimmed: Prisma's generated diff wanted to `DROP DEFAULT`/indexes on the generated `searchVector` column (drift), and the custom enum creation is duplicate-safe.
+2. `lib/returns.ts#requestReturn` requires the caller's own `DELIVERED` order, a reason (`lib/return-input.ts`, 3-500 chars), and no other pending request. Customers act from `/account/orders`.
+3. `approveReturn` runs one transaction guarded on request `PENDING` + order `DELIVERED`: order -> `RETURNED`, stock restored, coupon use released, COD `PAID` -> `REFUNDED`. `rejectReturn` leaves the order untouched and allows a fresh request.
+4. Admins approve/reject from `/admin` (`requireAdmin` first); the normal forward-only transition table still has no exits from `DELIVERED`.
+5. `scripts/return-check.ts` (`pnpm check:returns`) exercises the whole loop against `DATABASE_URL`.
+
 ## Known limitations
 
-- Payments beyond COD, email, and returns are not implemented against the database.
+- Payments beyond COD and email are not implemented against the database.
 - Checkout requires a signed-in Clerk user and a deliverable cart; there is no guest checkout.
 - The cart requires a signed-in Clerk user; there is no guest cart or login-time merge.
 - Admin can move orders forward, toggle product availability, edit products/variants/coupons, and moderate reviews; delivered orders cannot be returned through the UI yet.

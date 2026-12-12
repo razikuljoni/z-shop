@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { requireAdmin } from '@/lib/auth';
 import { transitionOrder } from '@/lib/admin-orders';
 import { setReviewVisible } from '@/lib/reviews';
+import { approveReturn, rejectReturn } from '@/lib/returns';
 import { prisma } from '@/lib/prisma';
 import type { OrderStatus, ProductStatus } from '../../prisma/generated/client';
 
@@ -66,4 +67,28 @@ export async function setReviewVisibility(formData: FormData) {
 
   revalidatePath('/admin');
   revalidatePath('/', 'layout');
+}
+
+export async function approveReturnAction(formData: FormData) {
+  await requireAdmin();
+  const returnId = String(formData.get('returnId') ?? '');
+  if (!returnId) redirect('/admin?error=not-found');
+
+  const result = await approveReturn(returnId);
+  if (!result.ok) redirect(`/admin?error=${encodeURIComponent(result.reason)}`);
+
+  revalidatePath('/admin');
+  revalidatePath('/account/orders');
+}
+
+export async function rejectReturnAction(formData: FormData) {
+  await requireAdmin();
+  const returnId = String(formData.get('returnId') ?? '');
+  if (!returnId) redirect('/admin?error=not-found');
+
+  const result = await rejectReturn(returnId);
+  if (!result.ok) redirect(`/admin?error=${encodeURIComponent(result.reason)}`);
+
+  revalidatePath('/admin');
+  revalidatePath('/account/orders');
 }

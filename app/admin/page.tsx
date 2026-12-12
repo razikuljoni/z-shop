@@ -5,7 +5,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { NEXT_ACTION_LABEL, ORDER_STATUS_LABEL, nextStatuses } from '@/lib/order-lifecycle';
 import { formatBdt } from '@/lib/money';
 import { prisma } from '@/lib/prisma';
-import { setOrderStatus, setProductStatus, setReviewVisibility } from './actions';
+import { approveReturnAction, rejectReturnAction, setOrderStatus, setProductStatus, setReviewVisibility } from './actions';
 import { createCouponAction, deleteCouponAction, toggleCouponAction } from './products/actions';
 
 export const dynamic = 'force-dynamic';
@@ -36,7 +36,7 @@ export default async function AdminPage({
     prisma.order.findMany({
       orderBy: { createdAt: 'desc' },
       take: 50,
-      include: { items: { select: { id: true, quantity: true } } },
+      include: { items: { select: { id: true, quantity: true } }, returnRequests: { where: { status: 'PENDING' }, select: { id: true, reason: true }, take: 1 } },
     }),
     prisma.review.findMany({
       orderBy: { createdAt: 'desc' },
@@ -145,6 +145,21 @@ export default async function AdminPage({
                             </button>
                           </form>
                         ))}
+                        {order.returnRequests[0] && (
+                          <>
+                            <span className="w-full text-xs font-bold text-amber-700 dark:text-amber-400">
+                              Return requested: {order.returnRequests[0].reason}
+                            </span>
+                            <form action={approveReturnAction}>
+                              <input type="hidden" name="returnId" value={order.returnRequests[0].id} />
+                              <button type="submit" className="rounded-lg bg-amber-400 px-2.5 py-1 text-xs font-bold text-slate-950 hover:bg-amber-300">Approve return</button>
+                            </form>
+                            <form action={rejectReturnAction}>
+                              <input type="hidden" name="returnId" value={order.returnRequests[0].id} />
+                              <button type="submit" className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 hover:border-red-400 dark:border-red-900 dark:text-red-400">Reject return</button>
+                            </form>
+                          </>
+                        )}
                         {nextStatuses(order.status).length === 0 && (
                           <span className="text-xs text-gray-400">—</span>
                         )}
