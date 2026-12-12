@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Search, ShoppingCart, User as UserIcon, Sparkles, Sun, Moon, Menu } from 'lucide-react';
+import { Search, User as UserIcon, Sparkles, Sun, Moon, Menu } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { AccountControl } from './AccountControl';
 
@@ -14,8 +14,9 @@ const NAV_CATEGORIES = [
   { label: 'Home & Kitchen', slug: 'home-and-kitchen' },
 ];
 
-export function StoreHeader() {
-  const { theme, toggleTheme, cartCount, setIsCartOpen, setIsAdvisorOpen } = useApp();
+/** `cartSlot` is server-rendered (needs the DB session), so the header stays a client component for the theme toggle. */
+export function StoreHeader({ cartSlot }: { cartSlot: React.ReactNode }) {
+  const { theme, toggleTheme, setIsAdvisorOpen } = useApp();
   const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   return (
@@ -75,19 +76,7 @@ export function StoreHeader() {
             </Link>
           )}
 
-          <button
-            onClick={() => setIsCartOpen(true)}
-            className="flex items-center gap-1 px-2 py-1.5 rounded border border-transparent hover:border-amber-400 transition-colors"
-            aria-label="Open shopping cart"
-          >
-            <span className="relative">
-              <ShoppingCart size={23} className="text-white" />
-              <span className="absolute -top-1.5 -right-2 bg-amber-400 text-slate-950 font-black text-xs px-1.5 rounded-full min-w-[18px] text-center">
-                {cartCount}
-              </span>
-            </span>
-            <span className="hidden sm:inline font-bold text-sm text-white">Cart</span>
-          </button>
+          {cartSlot}
         </div>
       </div>
 

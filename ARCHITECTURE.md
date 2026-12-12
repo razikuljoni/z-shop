@@ -10,14 +10,16 @@ Browser
     ClerkProvider (only when both Clerk keys are set)     ← sessions, sign-in, sign-up
     AppProvider (context/AppContext.tsx → useAppState)   ← legacy demo state for drawers/modals
     StoreHeader / StoreFooter                            ← header reads account state
-    <main> app/page.tsx, app/search, app/category/[slug], app/products/[slug]
+    <main> app/page.tsx, app/search, app/category/[slug], app/products/[slug], app/cart
       lib/catalog-params.ts → lib/catalog.ts → lib/prisma.ts → Neon Postgres
-    CartDrawer, CheckoutModal, AIAdvisorDrawer            ← client demo shells
+      lib/cart.ts → lib/cart-pricing.ts → lib/money.ts        ← server-priced cart
+    AIAdvisorDrawer                                       ← client demo shell
 
 Server
   middleware.ts                     ← clerkMiddleware (pass-through without keys)
   lib/auth.ts                       ← getCurrentUser / requireAccountUser / requireAdmin
   app/account/*, app/admin/*        ← Clerk-guarded pages and server actions
+  app/cart/actions.ts               ← cart server actions
   app/api/gemini/advisor/route.ts   ← optional Gemini call with simulated fallback
   app/sitemap.ts, app/robots.ts     ← SEO generated from the live catalog
 ```
@@ -25,7 +27,7 @@ Server
 - Catalog pages are server components with `export const dynamic = 'force-dynamic'`; they query the database on every request.
 - `app/page.tsx` renders `components/store/StoreHome.tsx`; it no longer switches SPA views.
 - `context/useAppState.ts` still owns cart, wishlist, notifications, theme, currency, and the legacy order/admin dashboards. Those screens are demo-only and reset on reload. Its demo `user` is no longer rendered by the header.
-- `app/layout.tsx` mounts the header, footer, and the legacy drawers (cart, checkout, AI advisor) around every route. `AuthModal` was replaced by Clerk.
+- `app/layout.tsx` mounts the header, footer, and the AI advisor drawer around every route. `AuthModal`, `CartDrawer`, and `CheckoutModal` are no longer mounted; the header's cart link is the server-rendered `CartLink`.
 
 ## Authentication
 
@@ -34,6 +36,15 @@ Server
 3. `requireAccountUser()` redirects signed-out visitors to `/sign-in`; `requireAdmin()` throws before any mutation runs. `/admin` returns 404 for signed-in non-admins instead of revealing the route.
 4. `/sign-in` and `/sign-up` render Clerk's components; when keys are missing they show a configuration message rather than crashing.
 5. Changing a role in Clerk takes effect on the next request — no re-login and no client-supplied role.
+
+## Cart
+
+1. `app/cart/page.tsx` requires a session (`redirect('/sign-in?redirect_url=/cart')`) and renders `loadCart(user.id)`.
+2. `lib/cart.ts` owns every read and write: `loadCart`, `countCartItems`, `addItem`, `setQuantity`, `removeItem`, `clearCart`. All mutations take `userId` from the server session, and item updates filter by `cart: { userId }`, so one user cannot touch another's lines.
+3. Unit price is `product.basePrice + variant.priceDelta`, read on every request. Stock and `ACTIVE` status are checked server-side on add and on quantity change; quantities are clamped by `lib/cart-pricing.ts` (`clampQuantity`, cap 10 per line).
+4. Lines that became unavailable or exceed current stock are surfaced as `issue: 'unavailable' | 'over-stock'` on the cart page rather than removed silently.
+5. `app/cart/actions.ts` wraps the library in server actions, revalidating `/cart` and the layout so the header badge and the page agree. The header badge (`components/store/CartLink.tsx`) is a server component, passed into the client `StoreHeader` as `cartSlot`.
+6. `scripts/cart-check.ts` (`pnpm check:cart`) exercises the layer against `DATABASE_URL`: merge, clamp, price, ownership, and sold-out rejection, using a temporary user it deletes.
 
 ## Catalog read path
 
@@ -103,7 +114,8 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 
 ## Known limitations
 
-- Cart, wishlist, checkout, order lifecycle, payments, email, and admin writes are not implemented against the database.
+- Wishlist, checkout, order lifecycle, payments, email, and admin writes are not implemented against the database.
+- The cart requires a signed-in Clerk user; there is no guest cart or login-time merge.
 - Admin is read-only over products plus an availability toggle; there is no product/order/coupon editor.
 - Roles come from Clerk `publicMetadata.role`; the demo context has no roles.
 - Reviews are read-only and empty until Phase 7; the catalog shows no invented ratings.
