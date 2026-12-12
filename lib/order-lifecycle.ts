@@ -35,6 +35,16 @@ export function paymentStatusFor(
   return current;
 }
 
+/** Only delivered orders can be returned (handled by lib/returns.ts, not the admin transition table). */
+export function canRequestReturn(status: OrderStatus): boolean {
+  return status === 'DELIVERED';
+}
+
+/** An approved COD return refunds the cash collected at delivery. */
+export function paymentStatusOnReturn(paymentMethod: string, current: PaymentStatus): PaymentStatus {
+  return paymentMethod === 'COD' && current === 'PAID' ? 'REFUNDED' : current;
+}
+
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   PENDING_CONFIRMATION: 'Pending confirmation',
   CONFIRMED: 'Confirmed',

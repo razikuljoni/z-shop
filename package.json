@@ -23,6 +23,7 @@
     "check:reviews": "tsx scripts/review-check.ts",
     "check:admin": "tsx scripts/admin-catalog-check.ts",
     "check:wishlist": "tsx scripts/wishlist-check.ts",
+    "check:returns": "tsx scripts/return-check.ts",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio"
   },

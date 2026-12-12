@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { requireAccountUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { formatBdt } from '@/lib/money';
+import { requestReturnAction } from '@/app/returns/actions';
 
 export const metadata: Metadata = {
   title: 'Orders',
@@ -18,13 +19,15 @@ const STATUS_LABEL = {
   RETURNED: 'Returned',
 } as const;
 
-export default async function OrdersPage() {
+export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const user = await requireAccountUser();
+  const { error } = await searchParams;
   const orders = await prisma.order.findMany({
     where: { userId: user.id },
     orderBy: { createdAt: 'desc' },
     take: 50,
     include: {
+      returnRequests: { select: { id: true, status: true, reason: true }, orderBy: { createdAt: 'desc' }, take: 1 },
       items: {
         select: {
           id: true,
@@ -43,6 +46,11 @@ export default async function OrdersPage() {
   return (
     <div>
       <h2 className="font-bold">Orders</h2>
+      {error && (
+        <p role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300">
+          {error === 'already-pending' ? 'A return request is already pending for this order.' : error === 'not-eligible' ? 'Returns are available on delivered orders you placed.' : 'Add a short reason (at least 3 characters) and try again.'}
+        </p>
+      )}
       {orders.length === 0 ? (
         <div className="mt-3 rounded-xl border border-dashed border-gray-300 dark:border-slate-700 p-6 text-sm text-gray-600 dark:text-gray-400">
           <p>No orders yet.</p>
@@ -108,6 +116,35 @@ export default async function OrdersPage() {
                   <dt>Total</dt><dd>{formatBdt(order.total)}</dd>
                 </div>
               </dl>
+
+              {order.status === 'DELIVERED' && (
+                <div className="mt-3 border-t border-gray-100 pt-3 dark:border-slate-800">
+                  {order.returnRequests[0]?.status === 'PENDING' ? (
+                    <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                      Return requested — waiting for our review. Reason: {order.returnRequests[0].reason}
+                    </p>
+                  ) : (
+                    <>
+                      {order.returnRequests[0]?.status === 'REJECTED' && (
+                        <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">Previous return request was not approved. You can ask again below.</p>
+                      )}
+                      <form action={requestReturnAction} className="flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="orderId" value={order.id} />
+                        <label className="grid flex-1 gap-1 text-xs font-bold min-w-[200px]">
+                          Return reason
+                          <input name="reason" required minLength={3} maxLength={500} placeholder="e.g. Item arrived damaged" className="rounded-lg border border-gray-300 dark:border-slate-700 bg-transparent px-3 py-1.5 text-sm font-normal" />
+                        </label>
+                        <button type="submit" className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold hover:border-amber-400 dark:border-slate-700">Request return</button>
+                      </form>
+                    </>
+                  )}
+                </div>
+              )}
+              {order.status === 'RETURNED' && (
+                <p className="mt-3 border-t border-gray-100 pt-3 text-xs font-semibold text-emerald-700 dark:border-slate-800 dark:text-emerald-400">
+                  Return approved — stock and any COD payment have been reversed.
+                </p>
+              )}
             </li>
           ))}
         </ul>

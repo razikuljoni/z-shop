@@ -2,7 +2,7 @@
 
 A single-store e-commerce storefront built with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Prisma 7, and Neon Postgres.
 
-The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction, admins walk orders through confirm → ship → deliver (cancel restores stock/coupon; delivery marks COD paid), customers can review delivered items, and admins can create/edit products, variants, and coupons. Wishlists persist per user in Postgres. Payments beyond COD is still a shell; it resets on reload and processes no payments. Migrating those flows is planned phase by phase.
+The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction, admins walk orders through confirm → ship → deliver (cancel restores stock/coupon; delivery marks COD paid), customers can review delivered items, and admins can create/edit products, variants, and coupons. Wishlists persist per user in Postgres. Payments beyond COD is still a shell; it resets on reload and processes no payments. Delivered orders can be returned: customers request, admins approve (stock restored, COD refunded) or reject. Migrating those flows is planned phase by phase.
 
 ## Run locally
 
@@ -34,6 +34,7 @@ pnpm dev                     # http://localhost:3000
 | `pnpm check:reviews` | Exercise verified-purchase reviews against `DATABASE_URL` (temp users, restores stock) |
 | `pnpm check:admin` | Exercise admin product/variant/coupon writes against `DATABASE_URL` (temp records, deletes them) |
 | `pnpm check:wishlist` | Exercise wishlist toggle/load against `DATABASE_URL` (temp users/draft, deletes them) |
+| `pnpm check:returns` | Exercise return request/approve/reject against `DATABASE_URL` (temp users, restores stock) |
 | `pnpm db:reset` | Drop, re-migrate, and re-seed the dev database (**destructive**) |
 | `pnpm clean` | Remove `.next` |
 
@@ -116,6 +117,7 @@ Search uses a generated Postgres `tsvector` column (title, brand, description) w
 - Catalog prices, images, and stock come from the Prisma seed or admin data, not from `data/mockData.ts`.
 - The seed creates categories, products, variants, and coupons and labels them demo data. It deliberately invents no reviews, ratings, orders, or sales; product pages show an empty reviews state until real reviews exist.
 - - Wishlist lives in Postgres (`WishlistItem`, unique per user+product), toggled from product cards and the product page; signed-out hearts bounce to sign-in and return. `/account/wishlist` lists saved products with live price/stock and flags drafts as unavailable.
+- Returns: only `DELIVERED` orders owned by the customer can be return-requested (one pending at a time, reason required). Admin approval flips the order to `RETURNED`, restores stock, releases any coupon use, and marks collected COD `REFUNDED`; rejection leaves the order delivered and the customer may ask again. See `ReturnRequest` in the schema.
 All database money columns are integer paisa. Helpers live in `lib/money.ts`; never use floating-point taka.
 - Cart lines, totals, orders, and reviews are database-backed and recomputed server-side. Seller analytics and the legacy demo shell still display mock data and fixed display-only currency conversion.
 - `data/mockData.ts` no longer backs the cart or identity; it is only the legacy demo shell and the AI advisor's recommendation source.

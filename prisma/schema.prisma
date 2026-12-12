@@ -68,6 +68,7 @@ model User {
   orders    Order[]
   reviews   Review[]
   wishlist  WishlistItem[]
+  returnRequests ReturnRequest[]
 }
 
 model Category {
@@ -202,6 +203,7 @@ model Order {
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
   items     OrderItem[]
+  returnRequests ReturnRequest[]
 
   @@index([userId])
   @@index([status])
@@ -245,6 +247,28 @@ model Review {
   updatedAt    DateTime  @updatedAt
 
   @@index([productId, isVisible])
+}
+
+enum ReturnRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ReturnRequest {
+  id        String             @id @default(cuid())
+  orderId   String
+  order     Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reason    String
+  status    ReturnRequestStatus @default(PENDING)
+  adminNote String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@index([orderId])
+  @@index([status])
 }
 
 model WishlistItem {
