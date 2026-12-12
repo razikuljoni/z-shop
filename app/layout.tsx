@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
+import { ClerkProvider } from '@clerk/nextjs';
 import './globals.css';
 import { AppProvider } from '@/context/AppContext';
 import { StoreHeader } from '@/components/store/StoreHeader';
 import { StoreFooter } from '@/components/store/StoreFooter';
 import { CartDrawer } from '@/components/CartDrawer';
 import { CheckoutModal } from '@/components/CheckoutModal';
-import { AuthModal } from '@/components/AuthModal';
 import { AIAdvisorDrawer } from '@/components/AIAdvisorDrawer';
+import { clerkConfigured } from '@/lib/clerk-config';
 import { siteUrl } from '@/lib/site';
 
 export const metadata: Metadata = {
@@ -26,23 +27,26 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const content = (
+    <AppProvider>
+      <div className="flex min-h-screen flex-col">
+        <StoreHeader />
+        <main className="flex-1">{children}</main>
+        <StoreFooter />
+      </div>
+      <CartDrawer />
+      <CheckoutModal />
+      <AIAdvisorDrawer />
+    </AppProvider>
+  );
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body
         suppressHydrationWarning
         className="bg-gray-100 dark:bg-slate-950 text-gray-900 dark:text-gray-100 min-h-screen antialiased"
       >
-        <AppProvider>
-          <div className="flex min-h-screen flex-col">
-            <StoreHeader />
-            <main className="flex-1">{children}</main>
-            <StoreFooter />
-          </div>
-          <CartDrawer />
-          <CheckoutModal />
-          <AuthModal />
-          <AIAdvisorDrawer />
-        </AppProvider>
+        {clerkConfigured() ? <ClerkProvider>{content}</ClerkProvider> : content}
       </body>
     </html>
   );
