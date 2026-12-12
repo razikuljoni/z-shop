@@ -26,7 +26,16 @@ export default async function OrdersPage() {
     take: 50,
     include: {
       items: {
-        select: { id: true, title: true, variantName: true, quantity: true, unitPrice: true, lineTotal: true },
+        select: {
+          id: true,
+          title: true,
+          variantName: true,
+          quantity: true,
+          unitPrice: true,
+          lineTotal: true,
+          review: { select: { id: true } },
+          product: { select: { slug: true } },
+        },
       },
     },
   });
@@ -69,6 +78,17 @@ export default async function OrdersPage() {
                       <span className="text-gray-500 dark:text-gray-400">
                         ({item.variantName}) × {item.quantity} · {formatBdt(item.unitPrice)}
                       </span>
+                      {order.status === 'DELIVERED' && !item.review && (
+                        <Link
+                          href={`/products/${item.product.slug}#reviews`}
+                          className="ml-2 font-semibold text-amber-700 hover:underline dark:text-amber-400"
+                        >
+                          Review this item
+                        </Link>
+                      )}
+                      {item.review && (
+                        <span className="ml-2 text-xs text-emerald-700 dark:text-emerald-400">Reviewed</span>
+                      )}
                     </span>
                     <span className="font-bold">{formatBdt(item.lineTotal)}</span>
                   </li>

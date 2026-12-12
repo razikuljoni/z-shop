@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireAdmin } from '@/lib/auth';
 import { transitionOrder } from '@/lib/admin-orders';
+import { setReviewVisible } from '@/lib/reviews';
 import { prisma } from '@/lib/prisma';
 import type { OrderStatus, ProductStatus } from '../../prisma/generated/client';
 
@@ -49,4 +50,20 @@ export async function setOrderStatus(formData: FormData) {
 
   revalidatePath('/admin');
   revalidatePath('/account/orders');
+}
+
+export async function setReviewVisibility(formData: FormData) {
+  await requireAdmin();
+
+  const reviewId = String(formData.get('reviewId') ?? '');
+  const visible = String(formData.get('visible') ?? '');
+  if (!reviewId || (visible !== 'true' && visible !== 'false')) {
+    redirect('/admin?error=invalid-transition');
+  }
+
+  const done = await setReviewVisible(reviewId, visible === 'true');
+  if (!done) redirect('/admin?error=not-found');
+
+  revalidatePath('/admin');
+  revalidatePath('/', 'layout');
 }
