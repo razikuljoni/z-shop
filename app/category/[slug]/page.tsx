@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { getCatalog, getCategoryBySlug } from '@/lib/catalog';
 import { parseCatalogQuery, type RawSearchParams } from '@/lib/catalog-params';
 import { CatalogView } from '@/components/store/CatalogView';
+import { getCurrentUser } from '@/lib/auth';
+import { wishlistProductIds } from '@/lib/wishlist';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +37,8 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   if (!category) notFound();
 
   const query = parseCatalogQuery(await searchParams, { category: slug });
-  const result = await getCatalog(query);
+  const [result, user] = await Promise.all([getCatalog(query), getCurrentUser()]);
+  const wishlistedIds = await wishlistProductIds(user?.id ?? null);
 
   return (
     <CatalogView
@@ -48,6 +51,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         `Browse ${category.name.toLowerCase()} at Z Shop. Prices in BDT, stock read from the catalog database.`
       }
       showCategories={false}
+      wishlistedIds={wishlistedIds}
     />
   );
 }

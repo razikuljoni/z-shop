@@ -8,9 +8,10 @@ import type { CatalogProduct } from '@/lib/catalog';
 interface StoreHomeProps {
   categories: CategorySummary[];
   newArrivals: CatalogProduct[];
+  wishlistedIds?: ReadonlySet<string>;
 }
 
-export function StoreHome({ categories, newArrivals }: StoreHomeProps) {
+export function StoreHome({ categories, newArrivals, wishlistedIds }: StoreHomeProps) {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-6 space-y-10">
       <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white p-6 sm:p-10">
@@ -114,7 +115,7 @@ export function StoreHome({ categories, newArrivals }: StoreHomeProps) {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
             {newArrivals.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product} wishlisted={wishlistedIds?.has(product.id) ?? false} />
             ))}
           </div>
         )}

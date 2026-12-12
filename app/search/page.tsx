@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { getCatalog } from '@/lib/catalog';
 import { parseCatalogQuery, type RawSearchParams } from '@/lib/catalog-params';
 import { CatalogView } from '@/components/store/CatalogView';
+import { getCurrentUser } from '@/lib/auth';
+import { wishlistProductIds } from '@/lib/wishlist';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +23,8 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const query = parseCatalogQuery(await searchParams);
-  const result = await getCatalog(query);
+  const [result, user] = await Promise.all([getCatalog(query), getCurrentUser()]);
+  const wishlistedIds = await wishlistProductIds(user?.id ?? null);
 
   return (
     <CatalogView
@@ -30,6 +33,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       result={result}
       heading={query.q ? `Results for “${query.q}”` : 'All products'}
       description="Search the catalog by product name, brand, or category. Filters and prices are applied server-side."
+      wishlistedIds={wishlistedIds}
     />
   );
 }

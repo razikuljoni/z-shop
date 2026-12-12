@@ -11,6 +11,7 @@ interface CatalogViewProps {
   heading: string;
   description?: string;
   showCategories?: boolean;
+  wishlistedIds?: ReadonlySet<string>;
 }
 
 export function CatalogView({
@@ -20,6 +21,7 @@ export function CatalogView({
   heading,
   description,
   showCategories = true,
+  wishlistedIds,
 }: CatalogViewProps) {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-6">
@@ -59,7 +61,7 @@ export function CatalogView({
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               {result.products.map((product) => (
-                <ProductCard key={product.id} product={product} />
+                <ProductCard key={product.id} product={product} wishlisted={wishlistedIds?.has(product.id) ?? false} />
               ))}
             </div>
           )}
