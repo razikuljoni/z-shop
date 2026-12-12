@@ -50,7 +50,7 @@ Names only; never commit values. See `.env.example`.
 - `DIRECT_URL` (or Neon's `DATABASE_URL_UNPOOLED`) — direct URL used by Prisma CLI for migrations.
 - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` — Clerk application keys. Without them the public catalog still runs, but account and admin routes stay closed.
 - `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_SANDBOX` — optional online payments; without them checkout is COD-only.
-- `GEMINI_API_KEY` — optional. Without it, `/api/gemini/advisor` returns a clearly simulated fallback response.
+- `GEMINI_API_KEY` — optional. Without it, `/api/gemini/advisor` returns a deterministic fallback built from live catalog search results (no invented products).
 - `APP_URL`, `NEXT_PUBLIC_APP_URL` — application base URL used for canonical URLs and the sitemap.
 
 ## Routes
@@ -67,7 +67,7 @@ Names only; never commit values. See `.env.example`.
 | `/account`, `/account/addresses`, `/account/orders` | Signed-in profile, saved addresses, order history with breakdowns |
 | `/admin`, `/admin/products/new`, `/admin/products/[id]/edit` | Admin-only orders, reviews, coupons, product/variant editors; non-admins get 404 |
 | `/sitemap.xml`, `/robots.txt` | Generated from the live catalog / static rules |
-| `POST /api/gemini/advisor` | Optional Gemini advisor; simulated fallback without a key |
+| `POST /api/gemini/advisor` | Z-Genie advisor over the live catalog; DB-grounded fallback without a Gemini key |
 
 Search uses a generated Postgres `tsvector` column (title, brand, description) with a GIN index plus a `pg_trgm` title index for typos and partial matches.
 
@@ -125,7 +125,7 @@ Search uses a generated Postgres `tsvector` column (title, brand, description) w
 - Payments: checkout offers COD and (only when `SSLCOMMERZ_STORE_ID`/`SSLCOMMERZ_STORE_PASSWORD` are set) SSLCommerz. Online orders are placed `PENDING` with `tranId = orderNumber`, the browser is redirected to the gateway, and the callback/IPN endpoint (`POST /api/payments/sslcommerz/callback`) verifies the md5 signature + gateway validation API + amount before marking `PAID` (idempotent). Failed/cancelled payments leave the order unconfirmed for admin follow-up. Owner action: sandbox credentials from SSLCommerz, `SSLCOMMERZ_SANDBOX` flag, and publicly reachable callback URLs (Vercel).
 All database money columns are integer paisa. Helpers live in `lib/money.ts`; never use floating-point taka.
 - Cart lines, totals, orders, and reviews are database-backed and recomputed server-side. Seller analytics and the legacy demo shell still display mock data and fixed display-only currency conversion.
-- `data/mockData.ts` no longer backs the cart or identity; it is only the legacy demo shell and the AI advisor's recommendation source.
+- `data/mockData.ts` no longer backs the cart, identity, or advisor; it is only the legacy demo shell. The advisor searches the live catalog server-side and attaches real product recommendations.
 
 ## Tests
 

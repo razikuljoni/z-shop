@@ -87,28 +87,16 @@ The `Product.searchVector` column is a stored generated `tsvector` weighting tit
 
 ## Legacy demo state
 
-`types/ecommerce.ts` remains the shape used by the demo drawers and admin views (`Product` with `title`/`images`/`reviews`, `CartItem`, `Order`, `UserProfile`, `Coupon`, `PushNotification`). `data/mockData.ts` supplies `INITIAL_PRODUCTS`, `INITIAL_ORDERS`, `INITIAL_USER`, `INITIAL_COUPONS`, and translations. None of it is persisted, and its ratings/reviews are not rendered on catalog pages. The AI advisor still recommends from this mock catalog and links to real product URLs by slugifying the mock title. Real signed-in identity never comes from this file.
+`types/ecommerce.ts` remains the shape used by the demo drawers and admin views (`Product` with `title`/`images`/`reviews`, `CartItem`, `Order`, `UserProfile`, `Coupon`, `PushNotification`). `data/mockData.ts` supplies `INITIAL_PRODUCTS`, `INITIAL_ORDERS`, `INITIAL_USER`, `INITIAL_COUPONS`, and translations. None of it is persisted, and its ratings/reviews are not rendered on catalog pages. Real signed-in identity never comes from this file.
 
 ## Gemini advisor API
 
-`POST /api/gemini/advisor`
+`POST /api/gemini/advisor` — request `{ action?, query?, productSlug? }`, response `{ success, text, isFallback, recommendations }`.
 
-Request:
-
-```json
-{
-  "action": "recommendations" | "review_summary" | "product_qa",
-  "query": "string",
-  "product": { "...": "optional product snapshot" },
-  "browsingHistory": ["optional"],
-  "pastPurchases": ["optional"],
-  "context": { "optional": true }
-}
-```
-
-Response: `{ "success": true, "text": "...", "isFallback": boolean }`.
-
-Without `GEMINI_API_KEY`, or if the SDK call fails, the route returns a simulated response with `isFallback: true`. It never returns an error status, so the UI always has something to show.
+1. The route ignores any client-supplied product/review payloads. For `product_qa`/`review_summary` it loads `getProductDetail(productSlug)` server-side (visible reviews only); otherwise it runs the live catalog search for the query.
+2. The LLM prompt (`lib/advisor.ts` context builders) contains only those live rows, with instructions to recommend exact titles and never invent specs/ratings. Recommendations in the response are computed server-side from the same rows.
+3. Without `GEMINI_API_KEY` (or on API error) the fallback lists the actual search results — the old hard-coded mock recommendations and invented percentages are gone.
+4. The drawer (`AIAdvisorDrawer`) renders `response.recommendations` directly (real slugs, BDT prices); demo context no longer supplies products, identity, or cart state to it.
 
 ## SEO
 

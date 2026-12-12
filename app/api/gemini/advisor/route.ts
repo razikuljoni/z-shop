@@ -1,103 +1,136 @@
-import { GoogleGenAI } from "@google/genai";
-import { NextRequest, NextResponse } from "next/server";
+import { GoogleGenAI } from '@google/genai';
+import { NextRequest, NextResponse } from 'next/server';
+import { getCatalog, getProductDetail, type CatalogProduct } from '@/lib/catalog';
+import { parseCatalogQuery } from '@/lib/catalog-params';
+import { buildAdvisorFallback, buildCatalogContext, toRecommendation, type AdvisorRecommendation } from '@/lib/advisor';
+import { formatBdt } from '@/lib/money';
 
+/**
+ * Z-Genie advisor. Everything product-shaped is loaded server-side from the
+ * live catalog — client-supplied product/review payloads are ignored, so the
+ * model can only talk about real, in-stock-checked rows.
+ *
+ * Request:  { action?: 'general_advisor' | 'product_qa' | 'review_summary', query?: string, productSlug?: string }
+ * Response: { success, text, isFallback, recommendations: AdvisorRecommendation[] }
+ */
 export async function POST(req: NextRequest) {
   try {
-    const { action, query, product, browsingHistory, pastPurchases, context } = await req.json();
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const action = typeof body.action === 'string' ? body.action : 'general_advisor';
+    const query = typeof body.query === 'string' ? body.query.trim().slice(0, 500) : '';
+    const productSlug = typeof body.productSlug === 'string' ? body.productSlug.trim().slice(0, 200) : '';
+
+    // --- Load live catalog context server-side -------------------------------
+    let recommendations: AdvisorRecommendation[] = [];
+    let catalogProducts: CatalogProduct[] = [];
+    let catalogContext = '';
+    let productDetailTitle: string | undefined;
+    let reviewContext = '';
+
+    if (productSlug && (action === 'product_qa' || action === 'review_summary')) {
+      const detail = await getProductDetail(productSlug);
+      if (!detail) {
+        return NextResponse.json({
+          success: true,
+          isFallback: true,
+          text: 'I could not find that product in the live catalog — it may have been removed or renamed. Try browsing a category instead.',
+          recommendations: [],
+        });
+      }
+      productDetailTitle = detail.title;
+      catalogProducts = [
+        {
+          id: detail.id,
+          slug: detail.slug,
+          title: detail.title,
+          brand: detail.brand,
+          categoryName: detail.categoryName,
+          categorySlug: '',
+          price: detail.price,
+          compareAtPrice: detail.compareAtPrice,
+          image: detail.images[0] ?? null,
+          rating: detail.rating,
+          reviewCount: detail.reviewCount,
+          stock: detail.variants.reduce((s, v) => s + v.stock, 0),
+          inStock: detail.variants.some((v) => v.stock > 0),
+        },
+      ];
+      recommendations = catalogProducts.map(toRecommendation);
+      catalogContext = [
+        `${detail.title} by ${detail.brand ?? 'Z Shop'} — ${formatBdt(detail.price)}`,
+        `Category: ${detail.categoryName}`,
+        `Features: ${detail.features.join('; ') || 'none listed'}`,
+        `Specifications: ${JSON.stringify(detail.specifications)}`,
+      ].join('\n');
+      reviewContext =
+        detail.reviews.length > 0
+          ? detail.reviews
+              .slice(0, 10)
+              .map((r) => `- ${r.rating}/5 by ${r.author}: ${r.title ? `${r.title} — ` : ''}${r.body}`)
+              .join('\n')
+          : 'No visible customer reviews yet — do not invent review sentiment.';
+    } else {
+      const searchQuery = query || 'popular';
+      const result = await getCatalog(parseCatalogQuery({ q: searchQuery }));
+      catalogProducts = result.products;
+      const inStockFirst = [...result.products].sort((a, b) => Number(b.inStock) - Number(a.inStock));
+      recommendations = inStockFirst.slice(0, 4).map(toRecommendation);
+      catalogContext = buildCatalogContext(result.products.slice(0, 12));
+    }
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      // Return smart simulated response if key is absent during preview
       return NextResponse.json({
         success: true,
-        text: getSmartFallback(action, query, product),
         isFallback: true,
+        text: buildAdvisorFallback(query, catalogProducts, productDetailTitle),
+        recommendations,
       });
     }
 
     const ai = new GoogleGenAI({
       apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
 
-    let systemInstruction = `You are "Z-Genie", the ultra-smart, helpful, friendly Amazon-grade AI Shopping Assistant for Z Shop.
-You help customers compare products, discover tailored recommendations, explain technical specs in clear everyday language, analyze review sentiments, and choose ideal gifts based on their budget and needs.
-Be concise, enthusiastic, structured with bullet points where appropriate, and highlight key value propositions (battery life, build quality, warranty, Prime benefits).`;
+    const systemInstruction = `You are "Z-Genie", the helpful AI shopping assistant for Z Shop (Bangladesh, prices in BDT).
+Rules:
+- Recommend ONLY products from the catalog context provided. Never invent products, prices, specs, ratings, or review sentiment.
+- Mention exact product titles from the context when recommending.
+- Be concise and structured with bullet points where useful.
+- If nothing in the context matches, say so honestly and suggest broader search terms.`;
 
-    let prompt = '';
-
-    if (action === 'review_summary' && product) {
-      prompt = `Provide a concise, authentic, balanced 3-bullet summary of customer reviews for the following product:
-Product: ${product.title}
-Category: ${product.category}
-Price: $${product.price}
-Customer Reviews: ${JSON.stringify(product.reviews || [])}
-Include:
-1. What customers love most (Top Praises)
-2. Nuances or minor caveats to be aware of (Constructive Feedback)
-3. Verdict on who this is best suited for.`;
-    } else if (action === 'product_qa' && product) {
-      prompt = `Answer this customer question about the product:
-Product Title: ${product.title}
-Specifications: ${JSON.stringify(product.specifications || {})}
-Features: ${JSON.stringify(product.features || [])}
-Customer Question: "${query}"
-Answer directly, clearly, and honestly.`;
-    } else if (action === 'recommendations') {
-      prompt = `The user is browsing Z Shop and asked: "${query}".
-Their recently viewed products: ${JSON.stringify(browsingHistory || [])}
-Their past purchase categories: ${JSON.stringify(pastPurchases || [])}
-Give 3-4 specific product ideas or buying advice tailored to their preferences, mentioning budget-friendly vs flagship choices.`;
+    let prompt: string;
+    if (action === 'review_summary' && productDetailTitle) {
+      prompt = `Summarize customer reviews for this product in 3 bullets (praises, caveats, verdict). Base everything only on these reviews:
+Product: ${productDetailTitle}
+Reviews:
+${reviewContext}`;
+    } else if (action === 'product_qa' && productDetailTitle) {
+      prompt = `Answer this question using only the product information below:\n\n${catalogContext}\n\nQuestion: "${query}"`;
     } else {
-      prompt = `Customer asks: "${query}"
-Context info: ${context ? JSON.stringify(context) : 'None'}
-Provide a helpful, polite, and actionable shopping recommendation or answer.`;
+      prompt = `Customer asks: "${query}"\n\nLive catalog matches:\n${catalogContext}\n\nRecommend the best matches by exact title, compare them briefly (price, stock, value), and note budget vs premium choices.`;
     }
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.7-flash",
+      model: 'gemini-3.7-flash',
       contents: prompt,
-      config: {
-        systemInstruction,
-        temperature: 0.7,
-      },
+      config: { systemInstruction, temperature: 0.7 },
     });
 
     return NextResponse.json({
       success: true,
-      text: response.text || 'I am ready to help you with your shopping questions on Z Shop!',
       isFallback: false,
+      text: response.text || buildAdvisorFallback(query, [], productDetailTitle),
+      recommendations,
     });
-  } catch (error: any) {
-    console.error('Gemini API error:', error);
+  } catch (error) {
+    console.error('Advisor API error:', error);
     return NextResponse.json({
       success: true,
-      text: 'Z-Genie is actively available! Based on customer reviews, this item scores high in build quality, performance, and day-to-day reliability.',
       isFallback: true,
-      error: error?.message,
+      text: 'Z-Genie is temporarily unavailable. Please browse the catalog or use search — recommendations there are always live.',
+      recommendations: [],
     });
   }
-}
-
-function getSmartFallback(action: string, query?: string, product?: any): string {
-  if (action === 'review_summary' && product) {
-    return `### ✨ AI Customer Review Summary for ${product.title}
-• **Top Praises:** Verified buyers rave about the exceptional build quality, intuitive controls, and seamless performance right out of the box.
-• **Constructive Notes:** A small number of buyers note that the accessories package is compact and recommended checking dimension details for travel fit.
-• **Overall Verdict:** 94% of buyers recommend this product as a best-in-class value for everyday and professional use.`;
-  }
-
-  if (action === 'product_qa' && product) {
-    return `Based on verified specifications for **${product.title}**, this item fully supports fast charging, universal device compatibility, and is backed by the standard 2-Year Manufacturer Warranty and Z Shop 30-Day Hassle-Free Return Guarantee.`;
-  }
-
-  return `Here are top recommendations tailored to your search:
-1. **AuraSound Pro Max**: Class-leading 45-hour battery life with hybrid active noise cancellation.
-2. **UltraVision 4K OLED Monitor**: 240Hz refresh rate and true HDR blacks.
-3. **BaristaTouch Precision Espresso**: 3-second rapid warm-up and café quality microfoam.
-Feel free to ask me for comparisons, price checks, or gift ideas!`;
 }

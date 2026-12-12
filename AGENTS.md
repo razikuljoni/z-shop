@@ -45,7 +45,7 @@ CI (`.github/workflows/ci.yml`) runs install → typecheck → lint → test →
 - `context/useAppState.ts` (~600 lines) + `context/AppContext.tsx` — demo-only state (cart, wishlist, theme, currency) exposed via `useApp()`. Do not use it as catalog or identity truth.
 - `data/mockData.ts` — legacy demo products/orders/user/coupons/translations; no longer the storefront catalog.
 - `types/ecommerce.ts` — shapes used by the legacy demo components.
-- `app/api/gemini/advisor/route.ts` — only API route. Accepts `{ action, query, product?, browsingHistory?, pastPurchases?, context? }`, returns `{ success, text, isFallback }`.
+- `app/api/gemini/advisor/route.ts` — only API route. Accepts `{ action?, query?, productSlug? }`, loads live catalog context server-side (`lib/advisor.ts`), returns `{ success, text, isFallback, recommendations }`. Client-supplied product/review payloads are ignored.
 - `app/sitemap.ts`, `app/robots.ts` — SEO generated from the live catalog.
 - `@/*` maps to the repo root (`tsconfig.json`); Vitest mirrors that alias in `vitest.config.mts`.
 
@@ -62,7 +62,7 @@ CI (`.github/workflows/ci.yml`) runs install → typecheck → lint → test →
 - **Two UI families.** `components/store/*` renders the live database-backed catalog; the older `components/*` folders (including `components/ProductCard.tsx`, `components/ProductDetailModal.tsx`, `components/ProductGrid.tsx`) belong to the legacy demo shell and are mostly unused. Don't edit the wrong card.
 - **Catalog pages are `force-dynamic` on purpose.** They query Neon at request time so `pnpm build` works without a database. Don't remove the export unless you also make build-time DB access safe.
 - **E2E needs a seeded database.** `pnpm test:e2e` starts `pnpm dev` against `DATABASE_URL`; locally run `pnpm db:deploy && pnpm db:seed` first. CI provides a Postgres service.
-- **The AI advisor still uses the mock catalog** and links recommendations to real product URLs by slugifying mock titles; renaming a mock product can produce a 404 link.
+- **The advisor is DB-backed** (Phase 13): recommendations come from live catalog search with real slugs; the drawer must never reintroduce mock products or slugified-title links.
 - **Prisma version is pinned to 7.9.1.** `prisma` `latest` is an 8.x RC and `7.10.1` has no trusted-publisher evidence, so `trustPolicy: no-downgrade` rejects both. Keep CLI, `@prisma/client`, and `@prisma/adapter-neon` on the same trusted version; do not bypass the policy.
 - **Install scripts are allowlisted.** `pnpm-workspace.yaml` lists `@prisma/engines`, `prisma`, `esbuild` under `onlyBuiltDependencies`; new native deps need an entry or their postinstall will be skipped.
 - **`prisma migrate reset` is blocked for AI agents** by Prisma's built-in guard. Ask the owner to run it; verify non-destructively with `migrate status` / `db seed` instead.
