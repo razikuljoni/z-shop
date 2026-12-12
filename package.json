@@ -25,6 +25,7 @@
     "check:wishlist": "tsx scripts/wishlist-check.ts",
     "check:returns": "tsx scripts/return-check.ts",
     "check:email": "tsx scripts/email-check.ts",
+    "check:payments": "tsx scripts/payments-check.ts",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio"
   },

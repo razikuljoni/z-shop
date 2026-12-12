@@ -2,7 +2,7 @@
 
 A single-store e-commerce storefront built with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Prisma 7, and Neon Postgres.
 
-The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction, admins walk orders through confirm → ship → deliver (cancel restores stock/coupon; delivery marks COD paid), customers can review delivered items, and admins can create/edit products, variants, and coupons. Wishlists persist per user in Postgres. Transactional email (Resend) notifies customers on order placement, status changes, and return decisions — a safe no-op until `RESEND_API_KEY` + `EMAIL_FROM` are set. Payments beyond COD is still a shell; it resets on reload and processes no payments. Delivered orders can be returned: customers request, admins approve (stock restored, COD refunded) or reject. Migrating those flows is planned phase by phase.
+The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction, admins walk orders through confirm → ship → deliver (cancel restores stock/coupon; delivery marks COD paid), customers can review delivered items, and admins can create/edit products, variants, and coupons. Wishlists persist per user in Postgres. Transactional email (Resend) notifies customers on order placement, status changes, and return decisions — a safe no-op until `RESEND_API_KEY` + `EMAIL_FROM` are set. SSLCommerz online payments are code-complete but inactive until store credentials are set (COD remains the fallback). Delivered orders can be returned: customers request, admins approve (stock restored, COD refunded) or reject. Migrating those flows is planned phase by phase.
 
 ## Run locally
 
@@ -36,6 +36,7 @@ pnpm dev                     # http://localhost:3000
 | `pnpm check:wishlist` | Exercise wishlist toggle/load against `DATABASE_URL` (temp users/draft, deletes them) |
 | `pnpm check:returns` | Exercise return request/approve/reject against `DATABASE_URL` (temp users, restores stock) |
 | `pnpm check:email` | Verify email builders/escaping; sends a test only when Resend is configured and `EMAIL_CHECK_TO` is set |
+| `pnpm check:payments` | Exercise SSLCommerz callback verification against `DATABASE_URL` (stub validator, temp records) |
 | `pnpm db:reset` | Drop, re-migrate, and re-seed the dev database (**destructive**) |
 | `pnpm clean` | Remove `.next` |
 
@@ -48,6 +49,7 @@ Names only; never commit values. See `.env.example`.
 - `DATABASE_URL` — Neon pooled Postgres URL used by the app at runtime.
 - `DIRECT_URL` (or Neon's `DATABASE_URL_UNPOOLED`) — direct URL used by Prisma CLI for migrations.
 - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` — Clerk application keys. Without them the public catalog still runs, but account and admin routes stay closed.
+- `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_SANDBOX` — optional online payments; without them checkout is COD-only.
 - `GEMINI_API_KEY` — optional. Without it, `/api/gemini/advisor` returns a clearly simulated fallback response.
 - `APP_URL`, `NEXT_PUBLIC_APP_URL` — application base URL used for canonical URLs and the sitemap.
 
@@ -120,6 +122,7 @@ Search uses a generated Postgres `tsvector` column (title, brand, description) w
 - - Wishlist lives in Postgres (`WishlistItem`, unique per user+product), toggled from product cards and the product page; signed-out hearts bounce to sign-in and return. `/account/wishlist` lists saved products with live price/stock and flags drafts as unavailable.
 - Returns: only `DELIVERED` orders owned by the customer can be return-requested (one pending at a time, reason required). Admin approval flips the order to `RETURNED`, restores stock, releases any coupon use, and marks collected COD `REFUNDED`; rejection leaves the order delivered and the customer may ask again. See `ReturnRequest` in the schema.
 - Email: `lib/email.ts` talks to the Resend HTTP API directly (no SDK). `lib/order-notifications.ts` sends after transactions commit (order placed, admin status change, return decision) and never throws — email failure can never break checkout or admin actions. User data is HTML-escaped in templates. Owner action: set `RESEND_API_KEY` + `EMAIL_FROM` (domain verified in Resend) in `.env.local`/Vercel to enable.
+- Payments: checkout offers COD and (only when `SSLCOMMERZ_STORE_ID`/`SSLCOMMERZ_STORE_PASSWORD` are set) SSLCommerz. Online orders are placed `PENDING` with `tranId = orderNumber`, the browser is redirected to the gateway, and the callback/IPN endpoint (`POST /api/payments/sslcommerz/callback`) verifies the md5 signature + gateway validation API + amount before marking `PAID` (idempotent). Failed/cancelled payments leave the order unconfirmed for admin follow-up. Owner action: sandbox credentials from SSLCommerz, `SSLCOMMERZ_SANDBOX` flag, and publicly reachable callback URLs (Vercel).
 All database money columns are integer paisa. Helpers live in `lib/money.ts`; never use floating-point taka.
 - Cart lines, totals, orders, and reviews are database-backed and recomputed server-side. Seller analytics and the legacy demo shell still display mock data and fixed display-only currency conversion.
 - `data/mockData.ts` no longer backs the cart or identity; it is only the legacy demo shell and the AI advisor's recommendation source.

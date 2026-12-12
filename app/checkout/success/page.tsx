@@ -31,10 +31,18 @@ export default async function CheckoutSuccessPage({
     <div className="mx-auto max-w-3xl px-4 py-10">
       <h1 className="text-2xl font-black">Order placed</h1>
       <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-        Order <span className="font-mono font-bold">{order.orderNumber}</span> · Cash on delivery ·
-        Pending confirmation. We will call{' '}
-        <span className="font-bold">{order.shippingPhone}</span> to confirm before dispatch — no
-        payment is taken now.
+        Order <span className="font-mono font-bold">{order.orderNumber}</span> ·{' '}
+        {order.paymentMethod === 'SSLCOMMERZ'
+          ? order.paymentStatus === 'PAID'
+            ? 'Paid online (SSLCommerz) · Pending confirmation'
+            : 'Online payment pending — your order is not confirmed until payment completes.'
+          : 'Cash on delivery · Pending confirmation'}{' '}
+        {order.paymentMethod !== 'SSLCOMMERZ' && (
+          <>
+            We will call <span className="font-bold">{order.shippingPhone}</span> to confirm before dispatch — no
+            payment is taken now.
+          </>
+        )}
       </p>
 
       <section className="mt-6 rounded-xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
