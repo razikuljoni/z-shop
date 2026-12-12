@@ -1,6 +1,6 @@
 # Z Shop — Architecture
 
-This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, and checkout (Phase 5) places real COD orders. Payments, order-lifecycle admin, wishlist, and admin writes are still demo UI or shells.
+This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, and admin (Phase 6) walks orders through their lifecycle. Payments beyond COD, wishlist, returns, and product/coupon editors are still demo UI or shells.
 
 ## Runtime shape
 
@@ -54,6 +54,14 @@ Server
 4. Delivery tariffs are flat constants in `lib/checkout-pricing.ts` (Inside Dhaka ৳60, Outside ৳120).
 5. Success redirects to `/checkout/success?number=…` (ownership-checked); orders render with full breakdowns at `/account/orders`.
 6. `scripts/checkout-check.ts` (`pnpm check:checkout`) exercises placement against `DATABASE_URL` with a temp user/coupon, then deletes them and restores stock.
+
+## Admin orders
+
+1. `/admin` is admin-role only (others 404) and lists recent orders plus products in one page.
+2. `lib/order-lifecycle.ts` is the pure transition table: `PENDING_CONFIRMATION → CONFIRMED → SHIPPED → DELIVERED`, `CANCELLED` only pre-shipment, terminal states have no exits. COD delivery sets `paymentStatus = PAID`.
+3. `lib/admin-orders.ts#transitionOrder` runs in a transaction and guards the update with the expected current status, so the same move cannot apply twice. Cancellation restores variant stock and releases the coupon use exactly once.
+4. `app/admin/actions.ts#setOrderStatus` calls `requireAdmin()` first, then the library; failures redirect to `/admin?error=…`.
+5. `scripts/order-lifecycle-check.ts` (`pnpm check:orders`) exercises the matrix against `DATABASE_URL`.
 
 ## Catalog read path
 
@@ -123,10 +131,10 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 
 ## Known limitations
 
-- Wishlist, order lifecycle, payments (COD only), email, and admin writes are not implemented against the database. New orders stay `PENDING_CONFIRMATION` until an admin flow exists.
+- Wishlist, payments beyond COD, email, returns, and admin writes beyond order status/product availability are not implemented against the database.
 - Checkout requires a signed-in Clerk user and a deliverable cart; there is no guest checkout.
 - The cart requires a signed-in Clerk user; there is no guest cart or login-time merge.
-- Admin is read-only over products plus an availability toggle; there is no product/order/coupon editor.
+- Admin can move orders forward and toggle product availability; there is no product/coupon editor yet, and delivered orders cannot be returned through the UI.
 - Roles come from Clerk `publicMetadata.role`; the demo context has no roles.
 - Reviews are read-only and empty until Phase 7; the catalog shows no invented ratings.
 - Multi-currency in the legacy demo is display-only with fixed rates.
