@@ -1,6 +1,6 @@
 # Z Shop — Architecture
 
-This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres and authentication (Phase 3) is Clerk with mirrored `User` rows; cart, checkout, order lifecycle, payments, and admin writes are still demo UI or shells.
+This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, and checkout (Phase 5) places real COD orders. Payments, order-lifecycle admin, wishlist, and admin writes are still demo UI or shells.
 
 ## Runtime shape
 
@@ -45,6 +45,15 @@ Server
 4. Lines that became unavailable or exceed current stock are surfaced as `issue: 'unavailable' | 'over-stock'` on the cart page rather than removed silently.
 5. `app/cart/actions.ts` wraps the library in server actions, revalidating `/cart` and the layout so the header badge and the page agree. The header badge (`components/store/CartLink.tsx`) is a server component, passed into the client `StoreHeader` as `cartSlot`.
 6. `scripts/cart-check.ts` (`pnpm check:cart`) exercises the layer against `DATABASE_URL`: merge, clamp, price, ownership, and sold-out rejection, using a temporary user it deletes.
+
+## Checkout
+
+1. `app/checkout/page.tsx` requires a session and offers saved addresses (each labelled with its zone delivery charge) plus optional new-address fields, a coupon code, and a note. Lines with cart issues block submission.
+2. `app/checkout/actions.ts` validates inline address input server-side, then calls `lib/orders.ts#placeOrder`.
+3. `placeOrder` runs one Prisma transaction: re-validate every line (`ACTIVE`, quantity ≤ stock), resolve the shipping snapshot (saved address must belong to the user, else default address, else inline), validate the coupon via `lib/checkout-pricing.ts` (`couponEligibility`/`couponDiscount`, discount capped at subtotal), decrement stock with an atomic `stock >= quantity` guard per variant, create the `Order` + snapshotted `OrderItem`s (`COD`, `UNPAID`, `PENDING_CONFIRMATION`, `ZS-YYYYMMDD-XXXXXX`), increment coupon usage, and clear the cart. Any failure aborts with cart and stock untouched.
+4. Delivery tariffs are flat constants in `lib/checkout-pricing.ts` (Inside Dhaka ৳60, Outside ৳120).
+5. Success redirects to `/checkout/success?number=…` (ownership-checked); orders render with full breakdowns at `/account/orders`.
+6. `scripts/checkout-check.ts` (`pnpm check:checkout`) exercises placement against `DATABASE_URL` with a temp user/coupon, then deletes them and restores stock.
 
 ## Catalog read path
 
@@ -114,7 +123,8 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 
 ## Known limitations
 
-- Wishlist, checkout, order lifecycle, payments, email, and admin writes are not implemented against the database.
+- Wishlist, order lifecycle, payments (COD only), email, and admin writes are not implemented against the database. New orders stay `PENDING_CONFIRMATION` until an admin flow exists.
+- Checkout requires a signed-in Clerk user and a deliverable cart; there is no guest checkout.
 - The cart requires a signed-in Clerk user; there is no guest cart or login-time merge.
 - Admin is read-only over products plus an availability toggle; there is no product/order/coupon editor.
 - Roles come from Clerk `publicMetadata.role`; the demo context has no roles.

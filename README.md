@@ -2,7 +2,7 @@
 
 A single-store e-commerce storefront built with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Prisma 7, and Neon Postgres.
 
-The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout, order tracking, payments, and admin writes are still shells or demo UI; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
+The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction. Payments, order-lifecycle admin tools, wishlist, and admin writes are still shells or demo UI; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
 
 ## Run locally
 
@@ -29,6 +29,7 @@ pnpm dev                     # http://localhost:3000
 | `pnpm db:deploy` | Apply existing migrations (CI/production) |
 | `pnpm db:seed` | Insert labelled demo catalog/coupons; safe to run twice |
 | `pnpm check:cart` | Exercise the cart read/write layer against `DATABASE_URL` (creates and deletes a temp user) |
+| `pnpm check:checkout` | Exercise order placement against `DATABASE_URL` (temp user/coupon, restores stock) |
 | `pnpm db:reset` | Drop, re-migrate, and re-seed the dev database (**destructive**) |
 | `pnpm clean` | Remove `.next` |
 
@@ -53,8 +54,9 @@ Names only; never commit values. See `.env.example`.
 | `/products/[slug]` | Product detail, variants, stock, reviews (empty until reviews exist) |
 | `/search` | Full-text + trigram search with facets, sorting, pagination |
 | `/cart` | Signed-in cart: quantities, per-line stock checks, server-computed subtotal |
+| `/checkout`, `/checkout/success` | COD checkout (saved or new address, coupon, note) and order confirmation |
 | `/sign-in`, `/sign-up` | Clerk sign-in and sign-up |
-| `/account`, `/account/addresses`, `/account/orders` | Signed-in profile, saved addresses, order history shell |
+| `/account`, `/account/addresses`, `/account/orders` | Signed-in profile, saved addresses, order history with breakdowns |
 | `/admin` | Admin-only product availability; non-admins get 404 |
 | `/sitemap.xml`, `/robots.txt` | Generated from the live catalog / static rules |
 | `POST /api/gemini/advisor` | Optional Gemini advisor; simulated fallback without a key |
@@ -74,14 +76,22 @@ Search uses a generated Postgres `tsvector` column (title, brand, description) w
 - `lib/cart.ts` reads and writes it. Unit price is always `product.basePrice + variant.priceDelta` read at request time, so a stale stored price is impossible; `lib/cart-pricing.ts` clamps quantity to live stock and to 10 per line.
 - Stock and availability are validated on the server for every add and update. A line whose product went `DRAFT` or whose stock dropped below the stored quantity is flagged on the cart page instead of silently disappearing.
 - The header count is server-rendered from the database, and mutations are server actions that revalidate the cart page and layout.
-- The old demo `CartDrawer` / `CheckoutModal` are no longer mounted; checkout arrives in the next phase.
+- The old demo `CartDrawer` / `CheckoutModal` are no longer mounted.
+
+## Checkout
+
+- `/checkout` requires a Clerk session. It lists saved addresses (with the delivery charge for each zone) or accepts new delivery details, an optional coupon code, and a note.
+- `lib/orders.ts#placeOrder` runs one Prisma transaction: it re-validates every cart line against live stock and `ACTIVE` status, checks coupon eligibility (`lib/checkout-pricing.ts`), decrements variant stock atomically (`stock >= quantity` guard), snapshots lines and shipping onto an `Order` (`PENDING_CONFIRMATION`, `COD`, `UNPAID`, order number `ZS-YYYYMMDD-XXXXXX`), increments coupon usage, and clears the cart. Any failure leaves cart and stock untouched.
+- Delivery is a flat business constant in `lib/checkout-pricing.ts`: Inside Dhaka ৳60, Outside Dhaka ৳120. Discounts never exceed the subtotal.
+- On success you land on `/checkout/success?number=…`; the order also appears under `/account/orders` with its full breakdown. No payment is taken — confirmation is by phone.
+- `pnpm check:checkout` (`scripts/checkout-check.ts`) exercises this against `DATABASE_URL` with a temp user/coupon it deletes and restores stock.
 
 ## Data truth
 
 - Catalog prices, images, and stock come from the Prisma seed or admin data, not from `data/mockData.ts`.
 - The seed creates categories, products, variants, and coupons and labels them demo data. It deliberately invents no reviews, ratings, orders, or sales; product pages show an empty reviews state until real reviews exist.
 - All database money columns are integer paisa. Helpers live in `lib/money.ts`; never use floating-point taka.
-- Cart lines and totals are database-backed and recomputed server-side. Checkout, seller analytics, order tracking, and the legacy demo shell still display mock data and fixed display-only currency conversion.
+- Cart lines, totals, and orders are database-backed and recomputed server-side. Seller analytics, the legacy demo shell, and order-lifecycle admin still display mock data and fixed display-only currency conversion.
 - `data/mockData.ts` no longer backs the cart or identity; it is only the legacy demo shell and the AI advisor's recommendation source.
 
 ## Tests
