@@ -7,6 +7,7 @@ import { deliveryCharge } from '@/lib/checkout-pricing';
 import { formatBdt } from '@/lib/money';
 import { prisma } from '@/lib/prisma';
 import { placeOrderAction } from './actions';
+import { sslcommerzConfigured } from '@/lib/payments';
 
 const CHECKOUT_ERRORS: Record<string, string> = {
   'empty-cart': 'Your cart is empty.',
@@ -14,6 +15,8 @@ const CHECKOUT_ERRORS: Record<string, string> = {
   'no-address': 'Choose a saved address or fill in the delivery details.',
   'invalid-coupon': 'That coupon is not valid for this order.',
   'invalid-input': 'Check the delivery details and try again.',
+  'payment-unavailable': 'Online payment is not configured yet — please pay cash on delivery.',
+  'payment-failed': 'Online payment did not complete. Your order is not confirmed; check /account/orders or reorder with cash on delivery.',
 };
 
 export const dynamic = 'force-dynamic';
@@ -194,6 +197,25 @@ export default async function CheckoutPage({
           </section>
 
           <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="font-bold">Payment</h2>
+            <div className="mt-3 grid gap-2 text-sm">
+              <label className="flex items-start gap-3 rounded-lg border border-gray-200 p-3 dark:border-slate-700">
+                <input type="radio" name="paymentMethod" value="COD" defaultChecked className="mt-1" />
+                <span><span className="font-bold">Cash on delivery</span><span className="block text-gray-600 dark:text-gray-400">Pay when your order arrives.</span></span>
+              </label>
+              <label className="flex items-start gap-3 rounded-lg border border-gray-200 p-3 dark:border-slate-700">
+                <input type="radio" name="paymentMethod" value="SSLCOMMERZ" disabled={!sslcommerzConfigured()} className="mt-1" />
+                <span>
+                  <span className="font-bold">Pay online (SSLCommerz)</span>
+                  <span className="block text-gray-600 dark:text-gray-400">
+                    {sslcommerzConfigured() ? 'Card / mobile banking via SSLCommerz secure page.' : 'Not configured yet — choose cash on delivery.'}
+                  </span>
+                </span>
+              </label>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="font-bold">Coupon &amp; note</h2>
             <div className="mt-3 grid gap-3 text-sm">
               <label className="grid gap-1">
@@ -244,7 +266,7 @@ export default async function CheckoutPage({
             disabled={cart.hasIssues}
             className="mt-4 w-full rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 dark:disabled:bg-slate-800 dark:disabled:text-gray-400"
           >
-            Place order · Cash on delivery
+            Place order
           </button>
           <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
             Stock, coupon, and totals are rechecked on the server when you place the order.

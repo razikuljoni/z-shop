@@ -20,9 +20,9 @@ describe('return eligibility helpers', () => {
       expect(canRequestReturn(s)).toBe(false);
     }
   });
-  it('refunds only collected COD payments', () => {
+  it('refunds collected payments of any method', () => {
     expect(paymentStatusOnReturn('COD', 'PAID')).toBe('REFUNDED');
     expect(paymentStatusOnReturn('COD', 'UNPAID')).toBe('UNPAID');
-    expect(paymentStatusOnReturn('SSLCOMMERZ', 'PAID')).toBe('PAID');
+    expect(paymentStatusOnReturn('SSLCOMMERZ', 'PAID')).toBe('REFUNDED');
   });
 });

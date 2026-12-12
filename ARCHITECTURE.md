@@ -1,6 +1,6 @@
 # Z Shop — Architecture
 
-This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, admin (Phase 6) walks orders through their lifecycle, reviews (Phase 7) let delivered buyers rate items, and admin (Phase 8) edits products, variants, and coupons. wishlist (Phase 9) persists per user. Payments beyond COD is still a demo shell.
+This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, admin (Phase 6) walks orders through their lifecycle, reviews (Phase 7) let delivered buyers rate items, and admin (Phase 8) edits products, variants, and coupons. wishlist (Phase 9) persists per user. Payments beyond COD (SSLCommerz) are implemented but inactive until store credentials exist.
 
 ## Runtime shape
 
@@ -168,9 +168,17 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 3. `lib/order-notifications.ts` loads the order after commit and is called from checkout placement, admin status transitions, and return decisions. Every notify path catches and logs; email can never fail an order flow.
 4. `scripts/email-check.ts` (`pnpm check:email`) verifies builders/escaping locally and only sends a real mail when configured and `EMAIL_CHECK_TO` is set.
 
+## Payments (SSLCommerz)
+
+1. `lib/payments.ts` is fail-safe: without store credentials the checkout hides the online option and initiation is refused server-side.
+2. `placeOrder(paymentMethod=SSLCOMMERZ)` creates the order `PENDING` with `tranId = orderNumber` (stock/coupon/cart handled exactly like COD), then the checkout action initiates and redirects to the gateway.
+3. `POST /api/payments/sslcommerz/callback` handles browser returns and IPN: md5 `verify_sign` check, validation-API call, tran/amount/currency match, then idempotent `PAID` (+ `valId`/`paidAt`) or `FAILED`. Amounts cross the boundary via integer-paisa `paisaToTakaString`.
+4. Approved returns now refund any collected payment (COD cash or online), not just COD.
+5. `scripts/payments-check.ts` (`pnpm check:payments`) exercises signature/amount/idempotency against `DATABASE_URL` with a stub validator — no real gateway call, no credentials needed.
+
 ## Known limitations
 
-- Payments beyond COD are not implemented. Email is implemented but inactive until Resend keys + a verified sending domain are configured.
+- Email is implemented but inactive until Resend keys + a verified sending domain are configured. SSLCommerz is implemented but inactive until store credentials are set.
 - Checkout requires a signed-in Clerk user and a deliverable cart; there is no guest checkout.
 - The cart requires a signed-in Clerk user; there is no guest cart or login-time merge.
 - Admin can move orders forward, toggle product availability, edit products/variants/coupons, and moderate reviews; delivered orders cannot be returned through the UI yet.

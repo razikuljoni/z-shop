@@ -3,7 +3,7 @@ import { prisma } from './prisma';
 import { unitPrice } from './cart-pricing';
 import { couponDiscount, couponEligibility, orderTotals } from './checkout-pricing';
 import { lineTotal } from './money';
-import type { DeliveryZone } from '../prisma/generated/client';
+import type { DeliveryZone, PaymentMethod } from '../prisma/generated/client';
 
 export type PlaceOrderFailure =
   | 'empty-cart'
@@ -12,7 +12,7 @@ export type PlaceOrderFailure =
   | 'invalid-coupon';
 
 export type PlaceOrderResult =
-  | { ok: true; orderId: string; orderNumber: string; total: number }
+  | { ok: true; orderId: string; orderNumber: string; total: number; tranId: string | null; paymentMethod: PaymentMethod }
   | { ok: false; reason: PlaceOrderFailure };
 
 export interface InlineShipping {
@@ -26,7 +26,7 @@ export interface InlineShipping {
 }
 
 /**
- * Place a COD order from the user's persisted cart, in one transaction:
+ * Place an order (COD by default, or SSLCommerz pending payment) from the user's cart, in one transaction:
  * re-validate stock/availability, snapshot lines, decrement stock, increment
  * any coupon, and clear the cart. Nothing is priced by the client.
  *
@@ -35,7 +35,7 @@ export interface InlineShipping {
  */
 export async function placeOrder(
   userId: string,
-  input: { addressId?: string | null; shipping?: InlineShipping | null; couponCode?: string | null; note?: string | null },
+  input: { addressId?: string | null; shipping?: InlineShipping | null; couponCode?: string | null; note?: string | null; paymentMethod?: PaymentMethod },
 ): Promise<PlaceOrderResult> {
   const couponCode = input.couponCode?.trim().toUpperCase() || null;
 
@@ -137,8 +137,9 @@ export async function placeOrder(
         orderNumber,
         userId,
         status: 'PENDING_CONFIRMATION',
-        paymentMethod: 'COD',
-        paymentStatus: 'UNPAID',
+        paymentMethod: input.paymentMethod ?? 'COD',
+        paymentStatus: (input.paymentMethod ?? 'COD') === 'SSLCOMMERZ' ? 'PENDING' : 'UNPAID',
+        tranId: (input.paymentMethod ?? 'COD') === 'SSLCOMMERZ' ? orderNumber : null,
         subtotal: totals.subtotal,
         discount: totals.discount,
         deliveryCharge: totals.deliveryCharge,
@@ -164,7 +165,7 @@ export async function placeOrder(
           })),
         },
       },
-      select: { id: true, orderNumber: true, total: true },
+      select: { id: true, orderNumber: true, total: true, tranId: true, paymentMethod: true },
     });
 
     if (coupon) {
@@ -173,6 +174,6 @@ export async function placeOrder(
 
     await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
 
-    return { ok: true, orderId: order.id, orderNumber: order.orderNumber, total: order.total } as PlaceOrderResult;
+    return { ok: true, orderId: order.id, orderNumber: order.orderNumber, total: order.total, tranId: order.tranId, paymentMethod: order.paymentMethod } as PlaceOrderResult;
   });
 }
