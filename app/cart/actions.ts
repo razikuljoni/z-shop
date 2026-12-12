@@ -1,0 +1,62 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { getCurrentUser } from '@/lib/auth';
+import { addItem, clearCart, removeItem, setQuantity } from '@/lib/cart';
+
+const SIGN_IN = '/sign-in?redirect_url=/cart';
+
+function text(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function wholeNumber(formData: FormData, key: string): number {
+  const value = Number(text(formData, key));
+  return Number.isFinite(value) ? Math.trunc(value) : 0;
+}
+
+/** Cart is server-rendered and per-user, so every mutation refreshes the cart page and the header count. */
+function refresh() {
+  revalidatePath('/cart');
+  revalidatePath('/', 'layout');
+}
+
+export async function addToCart(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect(SIGN_IN);
+
+  const result = await addItem(user.id, text(formData, 'variantId'), wholeNumber(formData, 'quantity'));
+  refresh();
+
+  if (!result.ok) redirect(`/cart?error=${result.reason}`);
+  redirect('/cart');
+}
+
+export async function updateLine(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect(SIGN_IN);
+
+  await setQuantity(user.id, text(formData, 'itemId'), wholeNumber(formData, 'quantity'));
+  refresh();
+  redirect('/cart');
+}
+
+export async function removeLine(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect(SIGN_IN);
+
+  await removeItem(user.id, text(formData, 'itemId'));
+  refresh();
+  redirect('/cart');
+}
+
+export async function emptyCart() {
+  const user = await getCurrentUser();
+  if (!user) redirect(SIGN_IN);
+
+  await clearCart(user.id);
+  refresh();
+  redirect('/cart');
+}

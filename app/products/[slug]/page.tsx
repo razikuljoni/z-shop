@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Truck, RotateCcw, ShieldCheck } from 'lucide-react';
 import { getProductDetail } from '@/lib/catalog';
+import { getCurrentUser } from '@/lib/auth';
 import { siteUrl } from '@/lib/site';
 import { ProductGallery } from '@/components/store/ProductGallery';
 import { VariantPicker } from '@/components/store/VariantPicker';
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
 
 export default async function ProductPage({ params }: ProductPageProps) {
   const { slug } = await params;
-  const product = await getProductDetail(slug);
+  const [product, user] = await Promise.all([getProductDetail(slug), getCurrentUser()]);
   if (!product) notFound();
 
   const lowestPrice =
@@ -121,7 +122,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
             </div>
           </div>
 
-          <VariantPicker variants={product.variants} compareAtPrice={product.compareAtPrice} />
+          <VariantPicker
+            variants={product.variants}
+            compareAtPrice={product.compareAtPrice}
+            signedIn={Boolean(user)}
+          />
 
           <ul className="space-y-2 text-sm text-gray-700 dark:text-gray-200">
             <li className="flex items-center gap-2">

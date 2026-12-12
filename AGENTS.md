@@ -1,6 +1,6 @@
 # AGENTS.md — Z Shop
 
-Single-store Next.js 15 App Router e-commerce store. React 19, TypeScript (strict), Tailwind v4, Prisma 7 + Neon Postgres, Clerk auth, optional Google Gemini advisor. Catalog routes are server-rendered from the database and the account area is Clerk-backed with mirrored `User` rows. Cart, checkout, order lifecycle, and admin writes remain demo React context over `data/mockData.ts` and reset on reload; they are being migrated phase by phase.
+Single-store Next.js 15 App Router e-commerce store. React 19, TypeScript (strict), Tailwind v4, Prisma 7 + Neon Postgres, Clerk auth, optional Google Gemini advisor. Catalog routes are server-rendered from the database, the account area is Clerk-backed with mirrored `User` rows, and the cart is persisted per user with server-recomputed prices. Checkout, order lifecycle, wishlist, and admin writes remain demo React context over `data/mockData.ts` and reset on reload; they are being migrated phase by phase.
 
 ## Commands
 
@@ -29,7 +29,8 @@ CI (`.github/workflows/ci.yml`) runs install → typecheck → lint → test →
 - `components/store/` — the live catalog UI (`StoreHeader`, `StoreFooter`, `StoreHome`, `CatalogView`, `CatalogFilters`, `ProductCard`, `ProductGallery`, `VariantPicker`, `ReviewSection`). Edit these for storefront changes; the older `components/*` feature folders are legacy demo UI.
 - `lib/catalog.ts` — raw SQL read layer: FTS + trigram search, category/price/rating/stock filters, facets, sort, pagination, product detail aggregates. `lib/catalog-params.ts` parses URL params (taka in URLs → paisa) and builds filter links.
 - `lib/slug.ts` (`slugify`, `categoryPath`, `productPath`), `lib/site.ts` (canonical base URL), `lib/prisma.ts` (Neon adapter singleton), `lib/money.ts` (paisa helpers).
-- `app/layout.tsx` — mounts `ClerkProvider` (only when both Clerk keys are set), `AppProvider`, `StoreHeader`, `StoreFooter`, and the legacy drawers (`CartDrawer`, `CheckoutModal`, `AIAdvisorDrawer`).
+- `lib/cart.ts` + `lib/cart-pricing.ts` — database cart read/write and pure pricing/clamping. `app/cart/actions.ts` wraps them as server actions; `app/cart/page.tsx` is the only cart UI. `components/store/CartLink.tsx` is the server-rendered header badge. `pnpm check:cart` runs `scripts/cart-check.ts` against `DATABASE_URL`.
+- `app/layout.tsx` — mounts `ClerkProvider` (only when both Clerk keys are set), `AppProvider`, `StoreHeader` (with the server-rendered `CartLink` passed as `cartSlot`), `StoreFooter`, and `AIAdvisorDrawer`. `AuthModal`, `CartDrawer`, and `CheckoutModal` are no longer mounted.
 - `middleware.ts` — `clerkMiddleware()` when keys exist, pass-through otherwise so the public catalog runs without secrets.
 - `lib/auth.ts` — `getCurrentUser()` (Clerk session → `User` upsert by `clerkId`, `cache`d per request), `requireAccountUser()` (redirect to `/sign-in`), `requireAdmin()` (throw). `lib/roles.ts` maps `publicMetadata.role === "admin"` to `ADMIN`; never trust a client-supplied role.
 - `app/sign-in`, `app/sign-up`, `app/account/*`, `app/admin/*` — Clerk UI, account pages, and the admin-only availability toggle.
@@ -62,4 +63,5 @@ CI (`.github/workflows/ci.yml`) runs install → typecheck → lint → test →
 - **Dark mode** is the `.dark` class on `<html>`, toggled inside `useAppState`; Tailwind v4 uses the `@custom-variant dark` line in `app/globals.css` (no `tailwind.config`, no custom tokens).
 - **Remote images** are allowlisted to `picsum.photos` and `images.unsplash.com` in `next.config.ts`; add new hosts there.
 - **Money:** DB catalog is integer paisa via `lib/money.ts`; the legacy drawers still hold display-only floats from mock data. Don't extend the mock money model or mix the two in new DB code.
+- **Cart is server-truth.** Unit price is `product.basePrice + variant.priceDelta` read per request; stock and `ACTIVE` status are validated in `lib/cart.ts` on every add/update. Never accept a price or stock number from the client, and never compute cart totals in a client component. The cart needs a Clerk session (`/sign-in?redirect_url=/cart`); there is no guest cart.
 - Deploy is Vercel via `vercel.json` (`pnpm build`). Do not set `output: 'standalone'` in `next.config.ts` — it previously caused production timeouts.

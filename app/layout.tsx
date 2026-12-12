@@ -4,8 +4,7 @@ import './globals.css';
 import { AppProvider } from '@/context/AppContext';
 import { StoreHeader } from '@/components/store/StoreHeader';
 import { StoreFooter } from '@/components/store/StoreFooter';
-import { CartDrawer } from '@/components/CartDrawer';
-import { CheckoutModal } from '@/components/CheckoutModal';
+import { CartLink } from '@/components/store/CartLink';
 import { AIAdvisorDrawer } from '@/components/AIAdvisorDrawer';
 import { clerkConfigured } from '@/lib/clerk-config';
 import { siteUrl } from '@/lib/site';
@@ -30,12 +29,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const content = (
     <AppProvider>
       <div className="flex min-h-screen flex-col">
-        <StoreHeader />
+        <StoreHeader cartSlot={<CartLink />} />
         <main className="flex-1">{children}</main>
         <StoreFooter />
       </div>
-      <CartDrawer />
-      <CheckoutModal />
       <AIAdvisorDrawer />
     </AppProvider>
   );

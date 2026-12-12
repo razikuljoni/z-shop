@@ -2,7 +2,7 @@
 
 A single-store e-commerce storefront built with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Prisma 7, and Neon Postgres.
 
-The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. Cart, wishlist, checkout, order tracking, and admin mutations are still demo UI or shells; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
+The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout, order tracking, payments, and admin writes are still shells or demo UI; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
 
 ## Run locally
 
@@ -28,6 +28,7 @@ pnpm dev                     # http://localhost:3000
 | `pnpm db:migrate` | Create/apply Prisma migrations (dev database) |
 | `pnpm db:deploy` | Apply existing migrations (CI/production) |
 | `pnpm db:seed` | Insert labelled demo catalog/coupons; safe to run twice |
+| `pnpm check:cart` | Exercise the cart read/write layer against `DATABASE_URL` (creates and deletes a temp user) |
 | `pnpm db:reset` | Drop, re-migrate, and re-seed the dev database (**destructive**) |
 | `pnpm clean` | Remove `.next` |
 
@@ -51,6 +52,7 @@ Names only; never commit values. See `.env.example`.
 | `/category/[slug]` | Filtered catalog for one category |
 | `/products/[slug]` | Product detail, variants, stock, reviews (empty until reviews exist) |
 | `/search` | Full-text + trigram search with facets, sorting, pagination |
+| `/cart` | Signed-in cart: quantities, per-line stock checks, server-computed subtotal |
 | `/sign-in`, `/sign-up` | Clerk sign-in and sign-up |
 | `/account`, `/account/addresses`, `/account/orders` | Signed-in profile, saved addresses, order history shell |
 | `/admin` | Admin-only product availability; non-admins get 404 |
@@ -66,13 +68,21 @@ Search uses a generated Postgres `tsvector` column (title, brand, description) w
 - Account pages call `requireAccountUser()`; admin pages and server actions call `requireAdmin()` / `assertAdminRole()`. A signed-out visitor is sent to `/sign-in`; a signed-in non-admin gets 404 on `/admin`, and admin actions throw before touching data.
 - Adding both Clerk keys is required for auth. CI e2e runs without them (public catalog tests only); set GitHub Actions secrets to exercise auth in CI, and set the same keys in Vercel.
 
+## Cart
+
+- The cart lives in Postgres (`Cart` → `CartItem`), one per user. It requires a Clerk session; signed-out visitors are sent to `/sign-in?redirect_url=/cart`.
+- `lib/cart.ts` reads and writes it. Unit price is always `product.basePrice + variant.priceDelta` read at request time, so a stale stored price is impossible; `lib/cart-pricing.ts` clamps quantity to live stock and to 10 per line.
+- Stock and availability are validated on the server for every add and update. A line whose product went `DRAFT` or whose stock dropped below the stored quantity is flagged on the cart page instead of silently disappearing.
+- The header count is server-rendered from the database, and mutations are server actions that revalidate the cart page and layout.
+- The old demo `CartDrawer` / `CheckoutModal` are no longer mounted; checkout arrives in the next phase.
+
 ## Data truth
 
 - Catalog prices, images, and stock come from the Prisma seed or admin data, not from `data/mockData.ts`.
 - The seed creates categories, products, variants, and coupons and labels them demo data. It deliberately invents no reviews, ratings, orders, or sales; product pages show an empty reviews state until real reviews exist.
 - All database money columns are integer paisa. Helpers live in `lib/money.ts`; never use floating-point taka.
-- The legacy demo screens (cart, checkout, seller analytics, order tracking) still display mock data and fixed display-only currency conversion. Authentication itself is real Clerk auth, and account addresses/orders come from Postgres.
-- Client-side cart totals are still demo math; Phase 4 replaces them with server-recomputed values.
+- Cart lines and totals are database-backed and recomputed server-side. Checkout, seller analytics, order tracking, and the legacy demo shell still display mock data and fixed display-only currency conversion.
+- `data/mockData.ts` no longer backs the cart or identity; it is only the legacy demo shell and the AI advisor's recommendation source.
 
 ## Tests
 
