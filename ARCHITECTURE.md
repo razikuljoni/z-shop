@@ -1,6 +1,6 @@
 # Z Shop — Architecture
 
-This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, admin (Phase 6) walks orders through their lifecycle, and reviews (Phase 7) let delivered buyers rate items. Payments beyond COD, wishlist, returns, and product/coupon editors are still demo UI or shells.
+This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres, authentication (Phase 3) is Clerk with mirrored `User` rows, the cart (Phase 4) is persisted per user, checkout (Phase 5) places real COD orders, admin (Phase 6) walks orders through their lifecycle, reviews (Phase 7) let delivered buyers rate items, and admin (Phase 8) edits products, variants, and coupons. Payments beyond COD, wishlist, and returns are still demo UI or shells.
 
 ## Runtime shape
 
@@ -137,12 +137,20 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 4. Catalog aggregates already counted only `isVisible` reviews, so new reviews flow into ratings/distribution with no query changes. Admins hide/unhide via `setReviewVisible` from `/admin` (`requireAdmin` in the action).
 5. `scripts/review-check.ts` (`pnpm check:reviews`) exercises eligibility/duplicates/moderation against `DATABASE_URL`.
 
+## Admin catalog
+
+1. `/admin/products/new` and `/admin/products/[id]/edit` are admin-only (others 404) and share `components/admin/ProductForm.tsx`; prices are entered in taka and converted to paisa in `app/admin/products/actions.ts` via `lib/admin-product-input.ts`.
+2. `lib/admin-products.ts` owns writes: slug generated from title at create (stable across renames), SKU uniqueness enforced, variant add/edit/delete scoped by product. Deleting a variant cascades cart lines; order snapshots survive via FK set-null.
+3. Coupons live in `lib/admin-coupons.ts` (create with percent/fixed validation, activate/deactivate, delete with snapshot-safe FK).
+4. Every action calls `requireAdmin()` before any write; failures redirect back with `?error=`.
+5. `scripts/admin-catalog-check.ts` (`pnpm check:admin`) exercises the libraries against `DATABASE_URL`.
+
 ## Known limitations
 
 - Wishlist, payments beyond COD, email, returns, and admin writes beyond order status/product availability are not implemented against the database.
 - Checkout requires a signed-in Clerk user and a deliverable cart; there is no guest checkout.
 - The cart requires a signed-in Clerk user; there is no guest cart or login-time merge.
-- Admin can move orders forward and toggle product availability; there is no product/coupon editor yet, and delivered orders cannot be returned through the UI.
+- Admin can move orders forward, toggle product availability, edit products/variants/coupons, and moderate reviews; delivered orders cannot be returned through the UI yet.
 - Roles come from Clerk `publicMetadata.role`; the demo context has no roles.
 - Reviews require a delivered order item (one per item); helpful voting is not tracked, so `helpfulCount` stays 0. The catalog shows no invented ratings.
 - Multi-currency in the legacy demo is display-only with fixed rates.

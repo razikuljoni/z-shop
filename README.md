@@ -2,7 +2,7 @@
 
 A single-store e-commerce storefront built with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, Prisma 7, and Neon Postgres.
 
-The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction, admins walk orders through confirm → ship → deliver (cancel restores stock/coupon; delivery marks COD paid), and customers can review delivered items. Payments beyond COD, wishlist, and product/coupon editors are still shells or demo UI; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
+The catalog read path is real: the home page, category pages, product pages, and search all render from the database. Authentication and the account area use Clerk with mirrored `User` rows in Postgres. The cart is persisted per user in Postgres and every price is recomputed on the server from the live catalog. Checkout places a real cash-on-delivery order (`PENDING_CONFIRMATION`, stock decremented, cart cleared) in one transaction, admins walk orders through confirm → ship → deliver (cancel restores stock/coupon; delivery marks COD paid), customers can review delivered items, and admins can create/edit products, variants, and coupons. Payments beyond COD and wishlist are still shells or demo UI; they reset on reload and process no payments. Migrating those flows is planned phase by phase.
 
 ## Run locally
 
@@ -32,6 +32,7 @@ pnpm dev                     # http://localhost:3000
 | `pnpm check:checkout` | Exercise order placement against `DATABASE_URL` (temp user/coupon, restores stock) |
 | `pnpm check:orders` | Exercise admin order transitions against `DATABASE_URL` (temp user/coupon, restores stock) |
 | `pnpm check:reviews` | Exercise verified-purchase reviews against `DATABASE_URL` (temp users, restores stock) |
+| `pnpm check:admin` | Exercise admin product/variant/coupon writes against `DATABASE_URL` (temp records, deletes them) |
 | `pnpm db:reset` | Drop, re-migrate, and re-seed the dev database (**destructive**) |
 | `pnpm clean` | Remove `.next` |
 
@@ -59,7 +60,7 @@ Names only; never commit values. See `.env.example`.
 | `/checkout`, `/checkout/success` | COD checkout (saved or new address, coupon, note) and order confirmation |
 | `/sign-in`, `/sign-up` | Clerk sign-in and sign-up |
 | `/account`, `/account/addresses`, `/account/orders` | Signed-in profile, saved addresses, order history with breakdowns |
-| `/admin` | Admin-only orders lifecycle + product availability; non-admins get 404 |
+| `/admin`, `/admin/products/new`, `/admin/products/[id]/edit` | Admin-only orders, reviews, coupons, product/variant editors; non-admins get 404 |
 | `/sitemap.xml`, `/robots.txt` | Generated from the live catalog / static rules |
 | `POST /api/gemini/advisor` | Optional Gemini advisor; simulated fallback without a key |
 
@@ -100,6 +101,14 @@ Search uses a generated Postgres `tsvector` column (title, brand, description) w
 - Only a signed-in customer with a **delivered** order item can review it, once per item (`lib/reviews.ts` re-checks ownership, delivery, and prior review server-side; `orderItemId` is unique). Rating 1–5, optional title, body 3–2000 chars (`lib/review-input.ts`).
 - The form appears on the product page when eligible and via “Review this item” on `/account/orders`. Reviews are visible immediately, feed the rating aggregates (visible only), and admins can hide/unhide them from `/admin`.
 - `pnpm check:reviews` (`scripts/review-check.ts`) exercises eligibility, duplicates, cross-user rejection, and moderation against `DATABASE_URL`, then cleans up.
+
+## Admin catalog
+
+- `/admin` (admin only) lists orders, reviews, products, and coupons. “New product” and per-product Edit open `/admin/products/new` and `/admin/products/[id]/edit`.
+- Products: title/brand/category/prices (taka in forms → paisa server-side)/description/images/features/status. Slugs are generated from the title at creation and never change on rename. Duplicate SKUs are rejected.
+- Variants: add, edit (name/SKU/price delta/stock), delete. Deleting removes cart lines; order snapshots survive.
+- Coupons: create (percent or fixed, min subtotal, max uses, expiry), activate/deactivate, delete (orders keep their snapshot).
+- Every admin write calls `requireAdmin()` first. `pnpm check:admin` (`scripts/admin-catalog-check.ts`) exercises the libraries against `DATABASE_URL` and deletes its temp records.
 
 ## Data truth
 
