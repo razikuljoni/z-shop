@@ -3,17 +3,19 @@ import Link from 'next/link';
 import { Star } from 'lucide-react';
 import { formatBdt } from '@/lib/money';
 import type { CatalogProduct } from '@/lib/catalog';
+import { WishlistToggle } from './WishlistToggle';
 
-export function ProductCard({ product }: { product: CatalogProduct }) {
+export function ProductCard({ product, wishlisted = false }: { product: CatalogProduct; wishlisted?: boolean }) {
   const discount =
     product.compareAtPrice && product.compareAtPrice > product.price
       ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
       : 0;
 
   return (
+    <div className="relative group bg-white dark:bg-slate-900 rounded-xl shadow-sm hover:shadow-xl border border-gray-200 dark:border-slate-800 overflow-hidden flex flex-col hover:-translate-y-0.5 transition-all">
     <Link
       href={`/products/${product.slug}`}
-      className="group bg-white dark:bg-slate-900 rounded-xl shadow-sm hover:shadow-xl border border-gray-200 dark:border-slate-800 overflow-hidden flex flex-col hover:-translate-y-0.5 transition-all"
+      className="flex flex-col flex-1"
     >
       <div className="relative aspect-square bg-gray-50 dark:bg-slate-800 overflow-hidden">
         {product.image ? (
@@ -69,5 +71,9 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
         </div>
       </div>
     </Link>
+    <span className="absolute top-2 right-2 z-10">
+      <WishlistToggle productId={product.id} wishlisted={wishlisted} />
+    </span>
+    </div>
   );
 }

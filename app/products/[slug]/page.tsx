@@ -9,6 +9,8 @@ import { siteUrl } from '@/lib/site';
 import { ProductGallery } from '@/components/store/ProductGallery';
 import { VariantPicker } from '@/components/store/VariantPicker';
 import { RatingStars, ReviewSection } from '@/components/store/ReviewSection';
+import { WishlistToggle } from '@/components/store/WishlistToggle';
+import { wishlistProductIds } from '@/lib/wishlist';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +57,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
           : undefined;
 
   const reviewOrderItemId = user ? await findReviewableItemId(user.id, product.id) : null;
+  const wishlisted = user ? (await wishlistProductIds(user.id)).has(product.id) : false;
 
   const lowestPrice =
     product.variants.length > 0 ? Math.min(...product.variants.map((variant) => variant.price)) : product.price;
@@ -144,6 +147,9 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
             compareAtPrice={product.compareAtPrice}
             signedIn={Boolean(user)}
           />
+          <div className="mt-3">
+            <WishlistToggle productId={product.id} wishlisted={wishlisted} variant="labeled" />
+          </div>
 
           <ul className="space-y-2 text-sm text-gray-700 dark:text-gray-200">
             <li className="flex items-center gap-2">
