@@ -2,3 +2,9 @@ packages:
   - '.'
 minimumReleaseAge: 10080
 trustPolicy: no-downgrade
+# pnpm 10 blocks install scripts by default. These need theirs:
+# Prisma downloads engine binaries; esbuild (via tsx) installs its native binary.
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - prisma
+  - esbuild
