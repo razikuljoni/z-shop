@@ -95,6 +95,7 @@ model Product {
   images         String[]
   features       String[]
   specifications Json?
+  searchVector   Unsupported("tsvector")?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 

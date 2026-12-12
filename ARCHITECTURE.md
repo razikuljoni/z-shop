@@ -1,49 +1,53 @@
-# Z Shop — Architecture (current demo)
+# Z Shop — Architecture
 
-This document describes what the repository actually contains today. The storefront is still a client-side demo; Phase 1 adds a real Postgres schema and seed that the UI does not read yet.
+This document describes what the repository actually contains today. The catalog read path (Phase 2) is server-rendered from Neon Postgres; transactional flows (cart, auth, checkout, orders, admin) are still demo UI.
 
 ## Runtime shape
 
 ```text
 Browser
-  app/page.tsx ('use client')
-    AppProvider (context/AppContext.tsx)
-      useAppState (context/useAppState.ts)  ← all UI state
-        data/mockData.ts                    ← demo products, orders, user, reviews, translations
-    components/*                            ← storefront, drawers, modals, admin/seller views
+  app/layout.tsx
+    AppProvider (context/AppContext.tsx → useAppState)   ← legacy demo state for drawers/modals
+    StoreHeader / StoreFooter                            ← server components
+    <main> app/page.tsx, app/search, app/category/[slug], app/products/[slug]
+      lib/catalog-params.ts → lib/catalog.ts → lib/prisma.ts → Neon Postgres
+    CartDrawer, CheckoutModal, AuthModal, AIAdvisorDrawer  ← client demo shells
 
 Server
-  app/api/gemini/advisor/route.ts           ← POST only, optional Gemini call
-  prisma/schema.prisma + prisma/seed.ts     ← Neon Postgres schema + demo seed (not read by UI yet)
+  app/api/gemini/advisor/route.ts   ← optional Gemini call with simulated fallback
+  app/sitemap.ts, app/robots.ts     ← SEO generated from the live catalog
 ```
 
-- `app/page.tsx` is the only page. It renders every view and switches on `viewMode` (`home`, `catalog`, `orders`, `analytics`, `seller`).
-- `context/useAppState.ts` owns products, cart, saved items, wishlist, orders, user/roles, 2FA, notifications, language, currency, theme, and computed totals.
-- `context/AppContext.tsx` exposes that state through `useApp()`.
-- There is no persistence layer. Reloading resets state to `INITIAL_*` constants.
-- `app/layout.tsx` only loads global CSS and metadata.
+- Catalog pages are server components with `export const dynamic = 'force-dynamic'`; they query the database on every request.
+- `app/page.tsx` renders `components/store/StoreHome.tsx`; it no longer switches SPA views.
+- `context/useAppState.ts` still owns cart, wishlist, user/session, notifications, theme, currency, and the legacy order/admin dashboards. Those screens are demo-only and reset on reload.
+- `app/layout.tsx` mounts the header, footer, and the legacy drawers (cart, checkout, auth, AI advisor) around every route.
 
-## Data model
+## Catalog read path
 
-`types/ecommerce.ts` is the source of truth. Key shapes:
+1. `lib/catalog-params.ts` parses URL search params (`q`, `category`, `minPrice`, `maxPrice`, `rating`, `stock`, `sort`, `page`) into a typed `CatalogQuery`. Prices in URLs are taka; they are converted to paisa with `toPaisa`. Invalid values fall back to defaults, page numbers are capped, and `catalogHref` builds canonical filter links that omit defaults.
+2. `lib/catalog.ts` runs two raw SQL queries in parallel:
+   - **Page query** filters `status = 'ACTIVE'`, optional category slug, price bounds, in-stock, and minimum rating; sorts by relevance (`ts_rank`), price, newest, or rating; paginates at 12; and returns the total via `COUNT(*) OVER()`.
+   - **Facet query** applies only the search text and status, then computes category counts, price bounds, and rating buckets in JavaScript so each facet respects the other active filters.
+3. Product rows join `Category`, a visible-review aggregate (`AVG`, `COUNT`), and a variant stock sum. Prices remain base price + variant delta in paisa.
+4. Product detail (`getProductDetail`) returns variants (price, stock, SKU), visible reviews with author names, a 1–5 star distribution, and only `ACTIVE` products.
+5. `app/sitemap.ts` lists active categories and products; `app/robots.ts` disallows `/api/` and advertises the sitemap.
 
-- `Product`: `id`, `slug`-like `id` usage, `title`, `brand`, `category`, `price`, `originalPrice`, `rating`, `reviewCount`, `stock`, `images`, `description`, `features`, `specifications`, `reviews`, optional `variants`.
-- `ProductVariant`: `id`, `name`, `priceDelta`, `stock`, `attributes`, optional `image`.
-- `CartItem`: a product snapshot plus `quantity`, optional variant and gift fields.
-- `Order`: `id`, `date`, `items`, `totalAmount`, `status` (`Pending` | `Processing` | `Shipped` | `Delivered`), address, tracking fields.
-- `UserProfile`: `id`, `name`, `email`, `role` (`customer` | `seller` | `admin`), `twoFactorEnabled`, currency preference.
-- `Coupon`, `PushNotification`, `ShippingAddress`, `SupportedCurrency`, `SupportedLanguage`.
+### Search
 
-All money is plain numbers in the demo. The planned production schema switches to integer paisa; do not build new features on floating-point money.
+The `Product.searchVector` column is a stored generated `tsvector` weighting title (A), brand (B), and description (C). Migration `20261212144507_catalog_search` also enables `pg_trgm` and adds GIN indexes on the vector and on `title gin_trgm_ops`. A query matches when `searchVector @@ websearch_to_tsquery('english', q)` or `similarity(title, q) > 0.12`.
 
-## Database (Phase 1)
+## Database
 
 - Prisma 7 (`prisma/schema.prisma`) targets Neon Postgres. `prisma.config.ts` loads `.env.local` and points the CLI at the direct URL (`DIRECT_URL` or Neon's `DATABASE_URL_UNPOOLED`); runtime uses pooled `DATABASE_URL` through `@prisma/adapter-neon` in `lib/prisma.ts`.
 - Models: `User`, `Category`, `Product`, `Variant`, `Cart`, `CartItem`, `Coupon`, `Order`, `OrderItem`, `Review`, `WishlistItem`, `Address`. `Order` carries `paymentMethod`, `paymentStatus`, `tranId`, `valId`; status is `PENDING_CONFIRMATION | CONFIRMED | SHIPPED | DELIVERED | CANCELLED | RETURNED`.
 - Every money column is integer paisa; helpers are in `lib/money.ts`.
 - `prisma/seed.ts` creates categories, products, variants, and coupons from the old mock shapes and labels them demo data. It intentionally seeds no reviews, ratings, orders, or sales figures.
 - The generated client is written to `prisma/generated/` (gitignored) by `postinstall`.
-- The storefront and API routes do not query the database yet; that starts in Phase 2.
+
+## Legacy demo state
+
+`types/ecommerce.ts` remains the shape used by the demo drawers and admin views (`Product` with `title`/`images`/`reviews`, `CartItem`, `Order`, `UserProfile`, `Coupon`, `PushNotification`). `data/mockData.ts` supplies `INITIAL_PRODUCTS`, `INITIAL_ORDERS`, `INITIAL_USER`, `INITIAL_COUPONS`, and translations. None of it is persisted, and its ratings/reviews are not rendered on catalog pages. The AI advisor still recommends from this mock catalog and links to real product URLs by slugifying the mock title.
 
 ## Gemini advisor API
 
@@ -66,6 +70,10 @@ Response: `{ "success": true, "text": "...", "isFallback": boolean }`.
 
 Without `GEMINI_API_KEY`, or if the SDK call fails, the route returns a simulated response with `isFallback: true`. It never returns an error status, so the UI always has something to show.
 
+## SEO
+
+Every route exports metadata with a canonical URL and Open Graph data; the product page adds JSON-LD `Product`/`Offer` and includes `aggregateRating` only when the product has real database reviews. Search results are `noindex`.
+
 ## Styling and UI
 
 - Tailwind CSS v4 via `@tailwindcss/postcss`; the only global CSS is `app/globals.css` with `@import "tailwindcss"` and a `.dark` custom variant. No `tailwind.config` file.
@@ -78,13 +86,14 @@ Without `GEMINI_API_KEY`, or if the SDK call fails, the route returns a simulate
 - `pnpm typecheck` — `tsc --noEmit`
 - `pnpm lint` — ESLint flat config; also runs during `next build`
 - `pnpm test` — Vitest unit tests in `tests/unit`
-- `pnpm test:e2e` — Playwright tests in `tests/e2e`
-- GitHub Actions runs all of the above on pushes and pull requests.
+- `pnpm test:e2e` — Playwright tests in `tests/e2e` against a seeded database
+- GitHub Actions runs typecheck, lint, unit tests, and build, plus a Playwright job with a Postgres service that runs `prisma migrate deploy` and the demo seed.
 
 ## Known limitations
 
-- The storefront is not wired to the database yet; catalog/session behavior is still mock data.
-- No real auth, order lifecycle, payments, or email.
-- Admin/seller analytics, order tracking, reviews, and ratings are simulated from mock data.
-- Multi-currency is display-only with fixed rates in mock data.
-- Single route plus one API endpoint; no multi-vendor marketplace.
+- Cart, wishlist, auth, checkout, order lifecycle, payments, email, and admin mutations are not implemented against the database.
+- Catalog is read-only; there is no admin product editor.
+- No real sessions or roles; `context/useAppState.ts` simulates them.
+- Reviews are read-only and empty until Phase 7; the catalog shows no invented ratings.
+- Multi-currency in the legacy demo is display-only with fixed rates.
+- Single store, single seller; no multi-vendor marketplace.
