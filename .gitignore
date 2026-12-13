@@ -8,6 +8,17 @@ out/
 build/
 dist/
 
+# Prisma generated client
+prisma/generated/
+
+# Tests
+coverage/
+playwright-report/
+test-results/
+
+# TypeScript
+*.tsbuildinfo
+
 # Logs
 *.log
 npm-debug.log*

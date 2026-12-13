@@ -14,20 +14,23 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import Image from 'next/image';
+import Link from 'next/link';
+import { formatBdt } from '@/lib/money';
+import type { AdvisorRecommendation } from '@/lib/advisor';
 
 interface ChatMessage {
   id: string;
   sender: 'user' | 'ai';
   text: string;
-  recommendedProductIds?: string[];
+  recommendedProducts?: AdvisorRecommendation[];
   timestamp: string;
 }
 
 const INITIAL_PROMPTS = [
   '🎧 Compare top noise cancelling headphones',
-  '🖥️ What is the best OLED monitor for coding & gaming?',
-  '🎁 Find premium gifts under $100',
-  '☕ Help me choose an espresso machine',
+  '🖥️ What is the best monitor for coding & gaming?',
+  '🎁 Find premium gifts under ৳5,000',
+  '⌨️ Suggest a good keyboard for office work',
 ];
 
 let msgCounter = 0;
@@ -37,21 +40,13 @@ const getNextMsgId = (prefix: string) => {
 };
 
 export const AIAdvisorDrawer: React.FC = () => {
-  const {
-    isAdvisorOpen,
-    setIsAdvisorOpen,
-    products,
-    user,
-    cart,
-    setActiveProductDetail,
-    formatPrice,
-  } = useApp();
+  const { isAdvisorOpen, setIsAdvisorOpen } = useApp();
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'msg-1',
       sender: 'ai',
-      text: `Hello ${user.name.split(' ')[0]}! I am **Z-Genie**, your AI shopping concierge. I can compare technical specs, hunt for deals, or recommend gear tailored to your preferences. What can I help you find today?`,
+      text: `Hello! I am **Z-Genie**, your AI shopping concierge. I search the live Z Shop catalog — ask me to compare products, find deals in BDT, or recommend gear for a budget. What can I help you find today?`,
       timestamp: 'Just now',
     },
   ]);
@@ -86,16 +81,7 @@ export const AIAdvisorDrawer: React.FC = () => {
       const response = await fetch('/api/gemini/advisor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'general_advisor',
-          query,
-          products,
-          userContext: {
-            name: user.name,
-            cartItemCount: cart.length,
-            viewedProductIds: user.viewedProductIds,
-          },
-        }),
+        body: JSON.stringify({ action: 'general_advisor', query }),
       });
 
       if (!response.ok) {
@@ -104,23 +90,14 @@ export const AIAdvisorDrawer: React.FC = () => {
 
       const data = await response.json();
 
-      const lowerText = data.text.toLowerCase();
-      const matchedIds: string[] = [];
-      for (const p of products) {
-        if (matchedIds.length >= 2) break;
-        if (
-          lowerText.includes(p.brand.toLowerCase()) ||
-          lowerText.includes(p.title.toLowerCase())
-        ) {
-          matchedIds.push(p.id);
-        }
-      }
-
       const aiMsg: ChatMessage = {
         id: getNextMsgId('ai'),
         sender: 'ai',
         text: data.text,
-        recommendedProductIds: matchedIds.length > 0 ? matchedIds : undefined,
+        recommendedProducts:
+          Array.isArray(data.recommendations) && data.recommendations.length > 0
+            ? data.recommendations
+            : undefined,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
@@ -129,8 +106,7 @@ export const AIAdvisorDrawer: React.FC = () => {
       const fallbackMsg: ChatMessage = {
         id: getNextMsgId('ai-fallback'),
         sender: 'ai',
-        text: 'Based on our current catalog, the **AuraPods Max Pro** ($349.99) and **Apex Pro 32" OLED 4K Display** ($899.99) are top-rated for acoustic immersion and ultra-crisp visuals with next-day Prime shipping.',
-        recommendedProductIds: [products[0]?.id, products[1]?.id].filter(Boolean),
+        text: 'Z-Genie is temporarily unavailable. Please use the live catalog search — results there are always up to date.',
         timestamp: 'Just now',
       };
       setMessages((prev) => [...prev, fallbackMsg]);
@@ -192,37 +168,36 @@ export const AIAdvisorDrawer: React.FC = () => {
                 <div className="whitespace-pre-line">{msg.text}</div>
 
                 {/* Inline Product Cards */}
-                {msg.recommendedProductIds && msg.recommendedProductIds.length > 0 && (
+                {msg.recommendedProducts && msg.recommendedProducts.length > 0 && (
                   <div className="space-y-2 pt-2 border-t border-gray-200 dark:border-slate-700">
                     <div className="font-bold text-[11px] text-purple-600 dark:text-purple-400 uppercase tracking-wider flex items-center gap-1">
                       <ShoppingBag size={12} /> Suggested Products:
                     </div>
-                    {msg.recommendedProductIds.map((pid) => {
-                      const prod = products.find((p) => p.id === pid);
-                      if (!prod) return null;
+                    {msg.recommendedProducts.map((prod) => {
                       return (
-                        <button
-                          type="button"
-                          key={prod.id}
-                          onClick={() => {
-                            setActiveProductDetail(prod);
-                            setIsAdvisorOpen(false);
-                          }}
+                        <Link
+                          key={prod.slug}
+                          href={`/products/${prod.slug}`}
+                          onClick={() => setIsAdvisorOpen(false)}
                           className="w-full text-left flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:border-amber-400 cursor-pointer transition-colors group"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <div className="relative w-10 h-10 bg-gray-50 dark:bg-slate-800 rounded p-1 shrink-0">
-                              <Image src={prod.images[0]} alt="" fill sizes="40px" className="object-contain" referrerPolicy="no-referrer" />
+                              {prod.image ? (
+                                <Image src={prod.image} alt="" fill sizes="40px" className="object-contain" referrerPolicy="no-referrer" />
+                              ) : (
+                                <span className="flex h-full items-center justify-center font-black text-gray-300">{prod.title.charAt(0)}</span>
+                              )}
                             </div>
                             <div className="truncate">
                               <div className="font-bold text-gray-900 dark:text-gray-100 truncate">{prod.title}</div>
-                              <div className="text-amber-600 dark:text-amber-400 font-black">{formatPrice(prod.price)}</div>
+                              <div className="text-amber-600 dark:text-amber-400 font-black">{formatBdt(prod.price)}</div>
                             </div>
                           </div>
                           <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 group-hover:underline shrink-0">
                             View →
                           </span>
-                        </button>
+                        </Link>
                       );
                     })}
                   </div>

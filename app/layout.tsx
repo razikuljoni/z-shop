@@ -1,16 +1,50 @@
 import type { Metadata } from 'next';
+import { ClerkProvider } from '@clerk/nextjs';
 import './globals.css';
+import { AppProvider } from '@/context/AppContext';
+import { StoreHeader } from '@/components/store/StoreHeader';
+import { StoreFooter } from '@/components/store/StoreFooter';
+import { CartLink } from '@/components/store/CartLink';
+import { WishlistLink } from '@/components/store/WishlistLink';
+import { AIAdvisorDrawer } from '@/components/AIAdvisorDrawer';
+import { clerkConfigured } from '@/lib/clerk-config';
+import { siteUrl } from '@/lib/site';
 
 export const metadata: Metadata = {
-  title: 'Z Shop | Online Shopping for Electronics, Apparel, Computers & More',
-  description: 'Z Shop is a premier global e-commerce marketplace featuring real-time inventory, fast Prime delivery, 2FA security, and AI shopping assistance.',
+  metadataBase: new URL(siteUrl()),
+  title: {
+    default: 'Z Shop | Electronics, Audio & Home Essentials in Bangladesh',
+    template: '%s | Z Shop',
+  },
+  description:
+    'Shop electronics, computers, audio, gaming, and home essentials at Z Shop. Prices in BDT. Cash on delivery at launch.',
+  applicationName: 'Z Shop',
+  openGraph: {
+    siteName: 'Z Shop',
+    type: 'website',
+    locale: 'en_BD',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const content = (
+    <AppProvider>
+      <div className="flex min-h-screen flex-col">
+        <StoreHeader cartSlot={<><WishlistLink /><CartLink /></>} />
+        <main className="flex-1">{children}</main>
+        <StoreFooter />
+      </div>
+      <AIAdvisorDrawer />
+    </AppProvider>
+  );
+
   return (
     <html lang="en" suppressHydrationWarning>
-      <body suppressHydrationWarning className="bg-gray-100 dark:bg-slate-950 text-gray-900 dark:text-gray-100 min-h-screen antialiased">
-        {children}
+      <body
+        suppressHydrationWarning
+        className="bg-gray-100 dark:bg-slate-950 text-gray-900 dark:text-gray-100 min-h-screen antialiased"
+      >
+        {clerkConfigured() ? <ClerkProvider>{content}</ClerkProvider> : content}
       </body>
     </html>
   );
