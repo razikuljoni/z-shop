@@ -3,7 +3,7 @@ import { prisma } from './prisma';
 import { unitPrice } from './cart-pricing';
 import { couponDiscount, couponEligibility, orderTotals } from './checkout-pricing';
 import { lineTotal } from './money';
-import type { DeliveryZone, PaymentMethod } from '../prisma/generated/client';
+import type { DeliveryZone, PaymentMethod, Prisma, PrismaClient } from '../prisma/generated/client';
 
 export type PlaceOrderFailure =
   | 'empty-cart'
@@ -14,6 +14,13 @@ export type PlaceOrderFailure =
 export type PlaceOrderResult =
   | { ok: true; orderId: string; orderNumber: string; total: number; tranId: string | null; paymentMethod: PaymentMethod }
   | { ok: false; reason: PlaceOrderFailure };
+
+/** Throwing (not returning) is what rolls back an interactive transaction. */
+class PlaceOrderAbort extends Error {
+  constructor(readonly reason: PlaceOrderFailure) {
+    super(`placeOrder aborted: ${reason}`);
+  }
+}
 
 export interface InlineShipping {
   recipient: string;
@@ -36,10 +43,15 @@ export interface InlineShipping {
 export async function placeOrder(
   userId: string,
   input: { addressId?: string | null; shipping?: InlineShipping | null; couponCode?: string | null; note?: string | null; paymentMethod?: PaymentMethod },
+  db: Pick<PrismaClient, '$transaction'> = prisma,
 ): Promise<PlaceOrderResult> {
   const couponCode = input.couponCode?.trim().toUpperCase() || null;
 
-  return prisma.$transaction(async (tx) => {
+  const run = async (tx: Prisma.TransactionClient): Promise<PlaceOrderResult> => {
+    // Serialize concurrent submits on the same cart. Without the row lock two
+    // requests can both consume it (and its stock) into two separate orders.
+    await tx.$queryRaw`SELECT "id" FROM "Cart" WHERE "userId" = ${userId} FOR UPDATE`;
+
     const cart = await tx.cart.findUnique({
       where: { userId },
       include: {
@@ -52,14 +64,14 @@ export async function placeOrder(
       },
     });
 
-    if (!cart || cart.items.length === 0) return { ok: false, reason: 'empty-cart' } as PlaceOrderResult;
+    if (!cart || cart.items.length === 0) throw new PlaceOrderAbort('empty-cart');
 
     // Re-validate every line against live catalog state inside the transaction.
     const lines: { productId: string; variantId: string; title: string; variantName: string; sku: string; unit: number; quantity: number; total: number }[] = [];
     let subtotal = 0;
     for (const item of cart.items) {
-      if (item.product.status !== 'ACTIVE') return { ok: false, reason: 'cart-has-issues' } as PlaceOrderResult;
-      if (item.quantity > item.variant.stock) return { ok: false, reason: 'cart-has-issues' } as PlaceOrderResult;
+      if (item.product.status !== 'ACTIVE') throw new PlaceOrderAbort('cart-has-issues');
+      if (item.quantity > item.variant.stock) throw new PlaceOrderAbort('cart-has-issues');
       const unit = unitPrice(item.product.basePrice, item.variant.priceDelta);
       const total = lineTotal(unit, item.quantity);
       subtotal += total;
@@ -79,7 +91,7 @@ export async function placeOrder(
     let shipping: InlineShipping | null = input.shipping ?? null;
     if (input.addressId) {
       const address = await tx.address.findFirst({ where: { id: input.addressId, userId } });
-      if (!address) return { ok: false, reason: 'no-address' } as PlaceOrderResult;
+      if (!address) throw new PlaceOrderAbort('no-address');
       shipping = {
         recipient: address.recipient,
         phone: address.phone,
@@ -95,7 +107,7 @@ export async function placeOrder(
         where: { userId },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
       });
-      if (!fallback) return { ok: false, reason: 'no-address' } as PlaceOrderResult;
+      if (!fallback) throw new PlaceOrderAbort('no-address');
       shipping = {
         recipient: fallback.recipient,
         phone: fallback.phone,
@@ -113,7 +125,7 @@ export async function placeOrder(
     if (couponCode) {
       const found = await tx.coupon.findUnique({ where: { code: couponCode } });
       if (!found || !couponEligibility(found, subtotal)) {
-        return { ok: false, reason: 'invalid-coupon' } as PlaceOrderResult;
+        throw new PlaceOrderAbort('invalid-coupon');
       }
       discount = couponDiscount(found, subtotal);
       coupon = { id: found.id, code: found.code };
@@ -127,7 +139,7 @@ export async function placeOrder(
         where: { id: line.variantId, stock: { gte: line.quantity } },
         data: { stock: { decrement: line.quantity } },
       });
-      if (updated.count !== 1) return { ok: false, reason: 'cart-has-issues' } as PlaceOrderResult;
+      if (updated.count !== 1) throw new PlaceOrderAbort('cart-has-issues');
     }
 
     const orderNumber = `ZS-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 6).toUpperCase()}`;
@@ -174,6 +186,13 @@ export async function placeOrder(
 
     await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
 
-    return { ok: true, orderId: order.id, orderNumber: order.orderNumber, total: order.total, tranId: order.tranId, paymentMethod: order.paymentMethod } as PlaceOrderResult;
-  });
+    return { ok: true, orderId: order.id, orderNumber: order.orderNumber, total: order.total, tranId: order.tranId, paymentMethod: order.paymentMethod };
+  };
+
+  try {
+    return await db.$transaction(run);
+  } catch (error) {
+    if (error instanceof PlaceOrderAbort) return { ok: false, reason: error.reason };
+    throw error;
+  }
 }
