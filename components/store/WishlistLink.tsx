@@ -11,16 +11,18 @@ export async function WishlistLink() {
   return (
     <Link
       href="/account/wishlist"
-      className="flex items-center gap-1 px-2 py-1.5 rounded border border-transparent hover:border-amber-400 transition-colors"
+      className="flex h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-white hover:bg-white/10"
       aria-label={count === 1 ? 'Wishlist, 1 item' : `Wishlist, ${count} items`}
     >
       <span className="relative">
-        <Heart size={23} className="text-white" />
-        <span className="absolute -top-1.5 -right-2 bg-amber-400 text-slate-950 font-black text-xs px-1.5 rounded-full min-w-[18px] text-center">
-          {count}
-        </span>
+        <Heart size={21} aria-hidden="true" />
+        {count > 0 && (
+          <span className="absolute -right-2 -top-1.5 flex min-w-[18px] items-center justify-center rounded-full bg-marigold px-1 text-[11px] font-semibold leading-4 text-ink">
+            {count}
+          </span>
+        )}
       </span>
-      <span className="hidden sm:inline font-bold text-sm text-white">Wishlist</span>
+      <span className="hidden xl:inline">Wishlist</span>
     </Link>
   );
 }

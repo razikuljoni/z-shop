@@ -49,10 +49,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   });
 });
 
-/** For account pages: signed-out visitors go to sign-in. */
-export async function requireAccountUser(): Promise<CurrentUser> {
+/** For account pages: signed-out visitors go to sign-in and return afterwards. */
+export async function requireAccountUser(returnTo = '/account'): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) redirect('/sign-in');
+  if (!user) redirect(`/sign-in?redirect_url=${encodeURIComponent(returnTo)}`);
   return user;
 }
 
