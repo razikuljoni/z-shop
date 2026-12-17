@@ -75,7 +75,7 @@ Search uses a generated Postgres `tsvector` column (title, brand, description) w
 
 - Clerk owns sign-in, sign-up, passwords, and sessions. On each signed-in request, `lib/auth.ts` resolves the Clerk user and upserts the matching `User` row in Postgres by `clerkId`.
 - Roles are read from Clerk `publicMetadata.role` on the server; the literal value `admin` maps to `ADMIN`. Set it in the Clerk dashboard for the owner account. Client-supplied roles are never trusted.
-- Account pages call `requireAccountUser()`; admin pages and server actions call `requireAdmin()` / `assertAdminRole()`. A signed-out visitor is sent to `/sign-in`; a signed-in non-admin gets 404 on `/admin`, and admin actions throw before touching data.
+- Account pages call `requireAccountUser()`; admin pages and server actions call `requirePermission()` (pages pass `{ page: true }` for a 404; actions throw). A signed-out visitor is sent to `/sign-in`; a signed-in non-admin gets 404 on `/admin`, and admin actions throw before touching data.
 - Adding both Clerk keys is required for auth. CI e2e runs without them (public catalog tests only); set GitHub Actions secrets to exercise auth in CI, and set the same keys in Vercel.
 
 ## Cart
@@ -113,7 +113,7 @@ Search uses a generated Postgres `tsvector` column (title, brand, description) w
 - Products: title/brand/category/prices (taka in forms → paisa server-side)/description/images/features/status. Slugs are generated from the title at creation and never change on rename. Duplicate SKUs are rejected.
 - Variants: add, edit (name/SKU/price delta/stock), delete. Deleting removes cart lines; order snapshots survive.
 - Coupons: create (percent or fixed, min subtotal, max uses, expiry), activate/deactivate, delete (orders keep their snapshot).
-- Every admin write calls `requireAdmin()` first. `pnpm check:admin` (`scripts/admin-catalog-check.ts`) exercises the libraries against `DATABASE_URL` and deletes its temp records.
+- Every admin write calls `requirePermission()` first. `pnpm check:admin` (`scripts/admin-catalog-check.ts`) exercises the libraries against `DATABASE_URL` and deletes its temp records.
 
 ## Data truth
 
