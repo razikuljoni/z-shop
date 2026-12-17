@@ -48,7 +48,7 @@ export function HeaderClient({
             <Link href="/track" className="hover:text-white">
               Track order
             </Link>
-            <span className="hidden sm:inline" aria-label="Language: English and Bangla">
+            <span className="hidden sm:inline">
               EN | বাংলা
             </span>
           </div>
@@ -56,7 +56,7 @@ export function HeaderClient({
       </div>
 
       <div className="container-page flex h-16 items-center gap-2 sm:gap-4">
-        <Link href="/" className="flex shrink-0 items-center gap-1 rounded-lg text-2xl font-black tracking-tight" aria-label="Z Shop home">
+        <Link href="/" className="flex shrink-0 items-center gap-1 rounded-lg text-2xl font-black tracking-tight">
           <span className="text-white">Z</span>
           <span className="text-marigold">SHOP</span>
         </Link>

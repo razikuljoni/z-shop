@@ -91,7 +91,7 @@ export function StoreHome({ categories, newArrivals, deals, topRated, wishlisted
             <span className="inline-flex items-center gap-1.5 rounded-full bg-marigold px-3 py-1 text-[11px] font-semibold text-ink">
               <BadgeCheck size={13} aria-hidden="true" /> One store · BDT pricing · Cash on delivery
             </span>
-            <h1 className="mt-4 text-[26px] font-bold leading-tight sm:text-[32px]">
+            <h1 className="mt-4 text-[26px] font-bold leading-tight text-white sm:text-[32px]">
               Everyday electronics and home essentials,
               <br className="hidden sm:block" /> delivered across Bangladesh.
             </h1>

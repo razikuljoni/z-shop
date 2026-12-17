@@ -61,7 +61,6 @@ export function CardAddToCart({
       onClick={add}
       disabled={pending}
       aria-busy={pending}
-      aria-label={`Add ${productTitle} to cart`}
       className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-70"
     >
       {pending ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <ShoppingCart size={17} aria-hidden="true" />}
