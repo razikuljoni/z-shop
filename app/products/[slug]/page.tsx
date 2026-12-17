@@ -28,6 +28,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   if (!product) return { title: 'Product not found' };
 
   const description = product.description.slice(0, 160);
+  const images = product.images.length > 0 ? product.images.slice(0, 4) : ['/opengraph-image'];
   return {
     title: product.title,
     description,
@@ -35,9 +36,13 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
     openGraph: {
       title: product.title,
       description,
+      url: `/products/${product.slug}`,
       type: 'website',
-      images: product.images.slice(0, 1),
+      siteName: 'Z Shop',
+      locale: 'en_BD',
+      images,
     },
+    twitter: { card: 'summary_large_image', title: product.title, description, images },
   };
 }
 
@@ -104,11 +109,32 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
       : {}),
   };
 
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl() },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: product.categoryName,
+        item: `${siteUrl()}/category/${product.categorySlug}`,
+      },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: product.title,
+        item: `${siteUrl()}/products/${product.slug}`,
+      },
+    ],
+  };
+  const deliveryFees = feesFromSettings(settings);
+
   return (
     <div className="container-page py-5 sm:py-6">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify([jsonLd, breadcrumbLd]).replace(/</g, '\\u003c') }}
       />
 
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-[13px] text-muted">
@@ -177,7 +203,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
               <p className="flex items-start gap-2">
                 <Truck size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
                 Delivery charge is calculated from your zone at checkout: Inside Dhaka{' '}
-                {formatPrice(6000)}, Outside Dhaka {formatPrice(12000)}.
+                {formatPrice(deliveryFees.INSIDE_DHAKA)}, Outside Dhaka {formatPrice(deliveryFees.OUTSIDE_DHAKA)}.
               </p>
               <p className="flex items-start gap-2">
                 <RotateCcw size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />

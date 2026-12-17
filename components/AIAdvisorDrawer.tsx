@@ -1,35 +1,27 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import {
-  Sparkles,
-  X,
-  Send,
-  Loader2,
-  Bot,
-  User as UserIcon,
-  ShoppingBag,
-  Zap,
-  ArrowRight,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Bot, Loader2, Send, ShoppingBag, Sparkles, User as UserIcon, X } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { formatBdt } from '@/lib/money';
 import type { AdvisorRecommendation } from '@/lib/advisor';
+import { AdvisorMarkdown } from '@/components/store/AdvisorMarkdown';
 
 interface ChatMessage {
   id: string;
   sender: 'user' | 'ai';
   text: string;
+  fallback?: boolean;
   recommendedProducts?: AdvisorRecommendation[];
   timestamp: string;
 }
 
 const INITIAL_PROMPTS = [
-  '🎧 Compare top noise cancelling headphones',
-  '🖥️ What is the best monitor for coding & gaming?',
-  '🎁 Find premium gifts under ৳5,000',
-  '⌨️ Suggest a good keyboard for office work',
+  'Compare noise cancelling headphones',
+  'Best monitor for coding and gaming?',
+  'Find gifts under ৳5,000',
+  'Suggest a keyboard for office work',
 ];
 
 let msgCounter = 0;
@@ -38,47 +30,63 @@ const getNextMsgId = (prefix: string) => {
   return `${prefix}-${msgCounter}`;
 };
 
-export const AIAdvisorDrawer: React.FC = () => {
-  const [isAdvisorOpen, setIsAdvisorOpen] = useState(false);
+const timeLabel = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  useEffect(() => {
-    const open = () => setIsAdvisorOpen(true);
-    window.addEventListener('zshop:open-advisor', open);
-    return () => window.removeEventListener('zshop:open-advisor', open);
-  }, []);
-
+export function AIAdvisorDrawer() {
+  const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
-      id: 'msg-1',
+      id: 'msg-initial',
       sender: 'ai',
-      text: `Hello! I am **Z-Genie**, your AI shopping concierge. I search the live Z Shop catalog — ask me to compare products, find deals in BDT, or recommend gear for a budget. What can I help you find today?`,
+      text: 'Hello! I am **Z-Genie**, the AI shopping assistant for Z Shop. I search the live catalog — ask me to compare products, find deals in BDT, or suggest gear for a budget.',
       timestamp: 'Just now',
     },
   ]);
   const [inputPrompt, setInputPrompt] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-
+  const inputRef = useRef<HTMLInputElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const close = useCallback(() => setIsOpen(false), []);
+
+  useEffect(() => {
+    const open = () => setIsOpen(true);
+    window.addEventListener('zshop:open-advisor', open);
+    return () => window.removeEventListener('zshop:open-advisor', open);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, close]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  if (!isAdvisorOpen) return null;
+  if (!isOpen) return null;
+
+  const appendAi = (msg: Omit<ChatMessage, 'id' | 'sender' | 'timestamp'>) => {
+    setMessages((prev) => [
+      ...prev,
+      { ...msg, id: getNextMsgId('ai'), sender: 'ai', timestamp: timeLabel() },
+    ]);
+  };
 
   const handleSendMessage = async (textToSend?: string) => {
-    const query = (textToSend || inputPrompt).trim();
+    const query = (textToSend ?? inputPrompt).trim();
     if (!query || isLoading) return;
 
-    const timestampStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const userMsg: ChatMessage = {
-      id: getNextMsgId('user'),
-      sender: 'user',
-      text: query,
-      timestamp: timestampStr,
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => [
+      ...prev,
+      { id: getNextMsgId('user'), sender: 'user', text: query, timestamp: timeLabel() },
+    ]);
     setInputPrompt('');
     setIsLoading(true);
 
@@ -88,190 +96,206 @@ export const AIAdvisorDrawer: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'general_advisor', query }),
       });
+      const data = (await response.json().catch(() => null)) as
+        | { text?: unknown; isFallback?: unknown; recommendations?: unknown }
+        | null;
 
-      if (!response.ok) {
-        throw new Error(`Advisor API failed with status ${response.status}`);
+      if (!response.ok || typeof data?.text !== 'string') {
+        appendAi({
+          text:
+            typeof data?.text === 'string'
+              ? data.text
+              : 'Z-Genie is unavailable right now. Use catalog search — results there are live.',
+          fallback: true,
+        });
+        return;
       }
 
-      const data = await response.json();
-
-      const aiMsg: ChatMessage = {
-        id: getNextMsgId('ai'),
-        sender: 'ai',
+      appendAi({
         text: data.text,
+        fallback: data.isFallback === true,
         recommendedProducts:
           Array.isArray(data.recommendations) && data.recommendations.length > 0
-            ? data.recommendations
+            ? (data.recommendations as AdvisorRecommendation[])
             : undefined,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-
-      setMessages((prev) => [...prev, aiMsg]);
+      });
     } catch {
-      const fallbackMsg: ChatMessage = {
-        id: getNextMsgId('ai-fallback'),
-        sender: 'ai',
-        text: 'Z-Genie is temporarily unavailable. Please use the live catalog search — results there are always up to date.',
-        timestamp: 'Just now',
-      };
-      setMessages((prev) => [...prev, fallbackMsg]);
+      appendAi({
+        text: 'Z-Genie could not be reached. Use catalog search — results there are always live.',
+        fallback: true,
+      });
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-black/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
       <div
-        className="relative w-full max-w-lg bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col justify-between border-l border-gray-200 dark:border-slate-800 animate-in slide-in-from-right duration-300"
-        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Z-Genie AI shopping assistant"
+        className="flex h-full w-full max-w-lg flex-col border-l border-line bg-card text-ink shadow-lift"
       >
-        {/* Top Header */}
-        <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-purple-900 to-indigo-950 text-white">
+        <div className="flex items-center justify-between border-b border-line bg-header p-4 text-white sm:p-5">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-yellow-400 text-slate-950 flex items-center justify-center font-bold shadow-md">
-              <Sparkles size={18} className="fill-current" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-marigold text-header">
+              <Sparkles size={18} aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-sm font-black tracking-tight">Z-Genie AI Shopping Assistant</h2>
-              <div className="text-[10px] text-purple-200 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Powered by Gemini 3.7 Flash</span>
-              </div>
+              <h2 className="text-sm font-bold">Z-Genie shopping assistant</h2>
+              <p className="text-[11px] text-primary-soft">Searches the live Z Shop catalog</p>
             </div>
           </div>
-
           <button
-            onClick={() => setIsAdvisorOpen(false)}
-            aria-label="Close Z-Genie AI Assistant"
-            className="p-1.5 rounded-full text-purple-200 hover:text-white hover:bg-white/10 transition-colors"
+            ref={closeRef}
+            type="button"
+            onClick={close}
+            aria-label="Close Z-Genie assistant"
+            className="rounded-full p-2 text-primary-soft hover:bg-white/10 hover:text-white"
           >
-            <X size={20} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Messages Stage */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm sm:p-5">
           {messages.map((msg) => (
             <div
               key={msg.id}
               className={`flex gap-2.5 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
             >
               {msg.sender === 'ai' && (
-                <div className="w-7 h-7 rounded-full bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5">
-                  <Bot size={15} />
+                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+                  <Bot size={15} aria-hidden="true" />
                 </div>
               )}
-
               <div
-                className={`max-w-[85%] rounded-2xl p-3.5 space-y-2.5 ${
+                className={`max-w-[85%] space-y-2.5 rounded-2xl p-3.5 leading-relaxed ${
                   msg.sender === 'user'
-                    ? 'bg-amber-400 text-slate-950 font-medium rounded-tr-none'
-                    : 'bg-gray-100 dark:bg-slate-800 text-gray-900 dark:text-gray-100 rounded-tl-none border border-gray-200 dark:border-slate-700 leading-relaxed'
+                    ? 'rounded-tr-none bg-primary text-white'
+                    : 'rounded-tl-none border border-line bg-surface-muted text-body'
                 }`}
               >
-                <div className="whitespace-pre-line">{msg.text}</div>
+                {msg.fallback && (
+                  <p className="rounded-md bg-warning-soft px-2 py-1 text-[11px] font-semibold text-warning">
+                    Live catalog fallback — AI answer unavailable
+                  </p>
+                )}
+                <AdvisorMarkdown text={msg.text} />
 
-                {/* Inline Product Cards */}
                 {msg.recommendedProducts && msg.recommendedProducts.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-gray-200 dark:border-slate-700">
-                    <div className="font-bold text-[11px] text-purple-600 dark:text-purple-400 uppercase tracking-wider flex items-center gap-1">
-                      <ShoppingBag size={12} /> Suggested Products:
-                    </div>
-                    {msg.recommendedProducts.map((prod) => {
-                      return (
-                        <Link
-                          key={prod.slug}
-                          href={`/products/${prod.slug}`}
-                          onClick={() => setIsAdvisorOpen(false)}
-                          className="w-full text-left flex items-center justify-between p-2 rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 hover:border-amber-400 cursor-pointer transition-colors group"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <div className="relative w-10 h-10 bg-gray-50 dark:bg-slate-800 rounded p-1 shrink-0">
-                              {prod.image ? (
-                                <Image src={prod.image} alt="" fill sizes="40px" className="object-contain" referrerPolicy="no-referrer" />
-                              ) : (
-                                <span className="flex h-full items-center justify-center font-black text-gray-300">{prod.title.charAt(0)}</span>
-                              )}
-                            </div>
-                            <div className="truncate">
-                              <div className="font-bold text-gray-900 dark:text-gray-100 truncate">{prod.title}</div>
-                              <div className="text-amber-600 dark:text-amber-400 font-black">{formatBdt(prod.price)}</div>
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 group-hover:underline shrink-0">
-                            View →
+                  <div className="space-y-2 border-t border-line pt-2">
+                    <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-primary">
+                      <ShoppingBag size={12} aria-hidden="true" /> Suggested products
+                    </p>
+                    {msg.recommendedProducts.map((prod) => (
+                      <Link
+                        key={prod.slug}
+                        href={`/products/${prod.slug}`}
+                        onClick={close}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-line bg-card p-2 hover:border-primary"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-surface-muted">
+                            {prod.image ? (
+                              <Image
+                                src={prod.image}
+                                alt=""
+                                fill
+                                sizes="40px"
+                                className="object-contain"
+                                referrerPolicy="no-referrer"
+                              />
+                            ) : (
+                              <span className="flex h-full items-center justify-center text-sm font-bold text-muted">
+                                {prod.title.charAt(0)}
+                              </span>
+                            )}
                           </span>
-                        </Link>
-                      );
-                    })}
+                          <span className="min-w-0">
+                            <span className="block truncate text-xs font-semibold text-ink">{prod.title}</span>
+                            <span className="block text-xs font-bold text-primary">{formatBdt(prod.price)}</span>
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[11px] font-semibold text-primary">View</span>
+                      </Link>
+                    ))}
                   </div>
                 )}
 
-                <div className={`text-[9px] ${msg.sender === 'user' ? 'text-slate-800' : 'text-gray-400'} text-right`}>
+                <p
+                  className={`text-right text-[10px] ${
+                    msg.sender === 'user' ? 'text-primary-soft' : 'text-muted'
+                  }`}
+                >
                   {msg.timestamp}
-                </div>
+                </p>
               </div>
-
               {msg.sender === 'user' && (
-                <div className="w-7 h-7 rounded-full bg-slate-800 text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5">
-                  <UserIcon size={14} />
+                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink text-white">
+                  <UserIcon size={14} aria-hidden="true" />
                 </div>
               )}
             </div>
           ))}
 
           {isLoading && (
-            <div className="flex gap-2.5 items-center text-gray-400">
-              <div className="w-7 h-7 rounded-full bg-purple-600 text-white flex items-center justify-center shrink-0">
-                <Loader2 size={14} className="animate-spin" />
+            <div className="flex items-center gap-2.5 text-muted">
+              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary-soft text-primary">
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
               </div>
-              <span className="text-xs italic">Z-Genie is reviewing catalog specs & recommendations...</span>
+              <span className="text-xs">Checking the live catalog...</span>
             </div>
           )}
-
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Quick Suggestion Chips */}
-        <div className="px-4 py-2 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-800 flex gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="flex gap-1.5 overflow-x-auto border-t border-line bg-surface-muted px-4 py-2">
           {INITIAL_PROMPTS.map((prompt) => (
             <button
               key={prompt}
+              type="button"
               onClick={() => handleSendMessage(prompt)}
-              className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-[11px] font-medium text-gray-700 dark:text-gray-300 hover:bg-amber-50 dark:hover:bg-slate-700 hover:border-amber-400 dark:hover:border-amber-400 transition-colors shrink-0 cursor-pointer"
+              disabled={isLoading}
+              className="shrink-0 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-medium text-body hover:border-primary hover:text-primary disabled:opacity-50"
             >
               {prompt}
             </button>
           ))}
         </div>
 
-        {/* Input Bar */}
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSendMessage();
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleSendMessage();
           }}
-          className="p-4 border-t border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex gap-2"
+          className="flex gap-2 border-t border-line bg-card p-4"
         >
           <input
+            ref={inputRef}
             type="text"
             value={inputPrompt}
-            onChange={(e) => setInputPrompt(e.target.value)}
-            placeholder="Ask Z-Genie for recommendations, comparisons, or gifts..."
-            aria-label="Ask Z-Genie for recommendations"
-            className="flex-1 px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-xs text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
+            onChange={(event) => setInputPrompt(event.target.value)}
+            maxLength={500}
+            placeholder="Ask about products, budgets, or comparisons..."
+            aria-label="Ask Z-Genie"
+            className="min-w-0 flex-1 rounded-xl border border-line-strong bg-card px-3.5 py-2.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary"
           />
           <button
             type="submit"
             disabled={isLoading || !inputPrompt.trim()}
             aria-label="Send message"
-            className="px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center transition-colors transition-opacity disabled:opacity-50 cursor-pointer"
+            className="flex items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-white hover:bg-primary-hover disabled:opacity-50"
           >
-            {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+            {isLoading ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Send size={16} aria-hidden="true" />}
           </button>
         </form>
       </div>
     </div>
   );
-};
+}
