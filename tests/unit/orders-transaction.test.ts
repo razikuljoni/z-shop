@@ -8,7 +8,7 @@ type FakeOrder = {
   total: number;
   tranId: string | null;
   paymentMethod: 'COD' | 'SSLCOMMERZ';
-  userId: string;
+  userId: string | null;
   idempotencyKey: string | null;
 };
 
@@ -137,14 +137,14 @@ function createFakeDb(initial: FakeState, failOnVariant?: string) {
           },
         },
         order: {
-          findFirst: async ({ where }: { where: { idempotencyKey: string; userId: string } }) =>
+          findFirst: async ({ where }: { where: { idempotencyKey: string; userId: string | null } }) =>
             (state.orders ?? []).find(
               (order) => order.idempotencyKey === where.idempotencyKey && order.userId === where.userId,
             ) ?? null,
           create: async ({
             data,
           }: {
-            data: { idempotencyKey?: string | null; userId: string };
+            data: { idempotencyKey?: string | null; userId: string | null };
           }) => {
             state.orderCount += 1;
             const order: FakeOrder = {
@@ -316,6 +316,38 @@ describe('placeOrder transaction', () => {
     expect(db.state().variantStock.v2).toBe(2);
     expect(db.state().variantStock.v1).toBe(5);
     expect(db.state().cart?.items).toEqual([{ variantId: 'v1', quantity: 2 }]);
+  });
+
+  it('places a guest COD order with inline shipping and clears the guest cart', async () => {
+    const db = createFakeDb({
+      cart: { id: 'cart-1', items: [{ variantId: 'v1', quantity: 1 }] },
+      variantStock: { v1: 5 },
+      orderCount: 0,
+    });
+
+    const result = await placeOrder(
+      null,
+      {
+        guestToken: 'guest-token-1234567890',
+        shipping: {
+          recipient: 'Guest Buyer',
+          phone: '01712345678',
+          line1: 'House 5, Road 6',
+          line2: null,
+          city: 'Dhaka',
+          area: 'Dhanmondi',
+          zone: 'INSIDE_DHAKA',
+        },
+        paymentMethod: 'COD',
+        idempotencyKey: 'guest-key-12345678',
+      },
+      db,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(db.state().orderCount).toBe(1);
+    expect(db.state().variantStock.v1).toBe(4);
+    expect(db.state().cart?.items).toEqual([]);
   });
 
   it('rejects Buy Now when the requested quantity exceeds stock', async () => {

@@ -11,5 +11,5 @@ test('review submission requires a session', async ({ page }) => {
   // The form only renders for eligible signed-in users; signed-out POSTs are
   // rejected by the server action's account guard (covered by account e2e).
   await page.goto('/account/orders');
-  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page).toHaveURL(/\/sign-in(\?|$)/);
 });
