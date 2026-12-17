@@ -46,6 +46,7 @@ export async function placeOrder(
     guestToken?: string | null;
     addressId?: string | null;
     shipping?: InlineShipping | null;
+    contactEmail?: string | null;
     couponCode?: string | null;
     note?: string | null;
     paymentMethod?: PaymentMethod;
@@ -240,6 +241,7 @@ export async function placeOrder(
         couponId: coupon?.id ?? null,
         couponCode: coupon?.code ?? null,
         idempotencyKey,
+        contactEmail: input.contactEmail?.trim().slice(0, 160) || null,
         shippingName: shipping.recipient,
         shippingPhone: shipping.phone,
         shippingAddress: [shipping.line1, shipping.line2, shipping.area].filter(Boolean).join(', '),

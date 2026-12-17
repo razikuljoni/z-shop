@@ -5,6 +5,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { removeFromWishlist, toggleWishlist } from '@/lib/wishlist';
+import { addItem } from '@/lib/cart';
+import { prisma } from '@/lib/prisma';
 
 function text(formData: FormData, key: string, max = 200): string {
   const raw = formData.get(key);
@@ -46,4 +48,36 @@ export async function removeWishlistAction(formData: FormData) {
   revalidatePath('/account/wishlist');
   revalidatePath('/', 'layout');
   redirect('/account/wishlist');
+}
+
+
+/** Move one wishlisted product into the cart using its cheapest in-stock variant. */
+export async function moveWishlistItemToCartAction(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/sign-in?redirect_url=${encodeURIComponent('/account/wishlist')}`);
+
+  const productId = text(formData, 'productId', 64);
+  if (!productId) redirect('/account/wishlist?error=unavailable');
+
+  const product = await prisma.product.findUnique({
+    where: { id: productId },
+    select: {
+      status: true,
+      variants: { orderBy: [{ stock: 'desc' }, { priceDelta: 'asc' }], select: { id: true, stock: true } },
+    },
+  });
+  const variant = product?.variants.find((item) => item.stock > 0);
+  if (!product || product.status !== 'ACTIVE' || !variant) {
+    redirect(`/account/wishlist?error=${product && product.status === 'ACTIVE' ? 'out-of-stock' : 'unavailable'}`);
+  }
+
+  const added = await addItem(user.id, variant.id, 1);
+  if (!added.ok) {
+    redirect(`/account/wishlist?error=${added.reason === 'out-of-stock' ? 'out-of-stock' : 'unavailable'}`);
+  }
+  await removeFromWishlist(user.id, productId);
+  revalidatePath('/cart');
+  revalidatePath('/account/wishlist');
+  revalidatePath('/', 'layout');
+  redirect('/account/wishlist?moved=1');
 }

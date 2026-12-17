@@ -60,6 +60,7 @@ model User {
   phone     String?
   imageUrl  String?
   role      Role     @default(CUSTOMER)
+  notifyOrderUpdates Boolean @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -191,6 +192,7 @@ model Order {
   coupon         Coupon?       @relation(fields: [couponId], references: [id], onDelete: SetNull)
   couponCode     String?
 
+  contactEmail    String?
   shippingName    String
   shippingPhone   String
   shippingAddress String
