@@ -2,10 +2,34 @@ import { describe, expect, it } from 'vitest';
 import { placeOrder } from '@/lib/orders';
 import type { PrismaClient } from '@/prisma/generated/client';
 
+type FakeOrder = {
+  id: string;
+  orderNumber: string;
+  total: number;
+  tranId: string | null;
+  paymentMethod: 'COD' | 'SSLCOMMERZ';
+  userId: string;
+  idempotencyKey: string | null;
+};
+
+type FakeCoupon = {
+  id: string;
+  code: string;
+  isActive: boolean;
+  maxUses: number | null;
+  usedCount: number;
+  discountType: 'PERCENT' | 'FIXED';
+  value: number;
+  minSubtotal: number;
+  expiresAt: Date | null;
+};
+
 type FakeState = {
   cart: { id: string; items: { variantId: string; quantity: number }[] } | null;
   variantStock: Record<string, number>;
   orderCount: number;
+  orders?: FakeOrder[];
+  coupon?: FakeCoupon | null;
 };
 
 const clone = (state: FakeState): FakeState => JSON.parse(JSON.stringify(state)) as FakeState;
@@ -70,8 +94,22 @@ function createFakeDb(initial: FakeState, failOnVariant?: string) {
           }),
         },
         coupon: {
-          findUnique: async () => null,
-          update: async () => ({ count: 1 }),
+          findUnique: async ({ where }: { where: { code: string } }) =>
+            state.coupon && state.coupon.code === where.code ? { ...state.coupon } : null,
+          updateMany: async ({
+            where,
+            data,
+          }: {
+            where: { id: string; isActive?: boolean; usedCount?: { lt: number } };
+            data: { usedCount: { increment: number } };
+          }) => {
+            const coupon = state.coupon;
+            if (!coupon || coupon.id !== where.id) return { count: 0 };
+            if (where.isActive && !coupon.isActive) return { count: 0 };
+            if (where.usedCount?.lt !== undefined && coupon.usedCount >= where.usedCount.lt) return { count: 0 };
+            coupon.usedCount += data.usedCount.increment;
+            return { count: 1 };
+          },
         },
         variant: {
           updateMany: async ({
@@ -88,14 +126,32 @@ function createFakeDb(initial: FakeState, failOnVariant?: string) {
           },
         },
         order: {
-          create: async () => {
+          findFirst: async ({ where }: { where: { idempotencyKey: string; userId: string } }) =>
+            (state.orders ?? []).find(
+              (order) => order.idempotencyKey === where.idempotencyKey && order.userId === where.userId,
+            ) ?? null,
+          create: async ({
+            data,
+          }: {
+            data: { idempotencyKey?: string | null; userId: string };
+          }) => {
             state.orderCount += 1;
-            return {
+            const order: FakeOrder = {
               id: `order-${state.orderCount}`,
               orderNumber: `ZS-${state.orderCount}`,
               total: 2060,
               tranId: null,
               paymentMethod: 'COD',
+              userId: data.userId,
+              idempotencyKey: data.idempotencyKey ?? null,
+            };
+            state.orders = [...(state.orders ?? []), order];
+            return {
+              id: order.id,
+              orderNumber: order.orderNumber,
+              total: order.total,
+              tranId: order.tranId,
+              paymentMethod: order.paymentMethod,
             };
           },
         },
@@ -163,5 +219,71 @@ describe('placeOrder transaction', () => {
     expect(results.filter((result) => result.ok)).toHaveLength(1);
     expect(db.state().orderCount).toBe(1);
     expect(db.state().variantStock.v1).toBe(3);
+  });
+
+  it('returns the same order when the same idempotency key is submitted again', async () => {
+    const db = createFakeDb({
+      cart: { id: 'cart-1', items: [{ variantId: 'v1', quantity: 1 }] },
+      variantStock: { v1: 5 },
+      orderCount: 0,
+    });
+
+    const first = await placeOrder('user-1', { addressId: 'addr-1', idempotencyKey: 'key-12345678' }, db);
+    const second = await placeOrder('user-1', { addressId: 'addr-1', idempotencyKey: 'key-12345678' }, db);
+
+    expect(first).toMatchObject({ ok: true, orderNumber: 'ZS-1' });
+    expect(second).toEqual(first);
+    expect(db.state().orderCount).toBe(1);
+    expect(db.state().variantStock.v1).toBe(4);
+  });
+
+  it('rejects a coupon whose usage limit was already reached and rolls back stock', async () => {
+    const db = createFakeDb({
+      cart: { id: 'cart-1', items: [{ variantId: 'v1', quantity: 1 }] },
+      variantStock: { v1: 5 },
+      orderCount: 0,
+      coupon: {
+        id: 'coupon-1',
+        code: 'ONCE',
+        isActive: true,
+        maxUses: 2,
+        usedCount: 2,
+        discountType: 'FIXED',
+        value: 100,
+        minSubtotal: 0,
+        expiresAt: null,
+      },
+    });
+
+    const result = await placeOrder('user-1', { addressId: 'addr-1', couponCode: 'ONCE' }, db);
+
+    expect(result).toEqual({ ok: false, reason: 'invalid-coupon' });
+    expect(db.state().orderCount).toBe(0);
+    expect(db.state().variantStock.v1).toBe(5);
+  });
+
+  it('claims a coupon atomically when the cap has room and increments usage once', async () => {
+    const db = createFakeDb({
+      cart: { id: 'cart-1', items: [{ variantId: 'v1', quantity: 1 }] },
+      variantStock: { v1: 5 },
+      orderCount: 0,
+      coupon: {
+        id: 'coupon-1',
+        code: 'ONCE',
+        isActive: true,
+        maxUses: 2,
+        usedCount: 1,
+        discountType: 'FIXED',
+        value: 100,
+        minSubtotal: 0,
+        expiresAt: null,
+      },
+    });
+
+    const result = await placeOrder('user-1', { addressId: 'addr-1', couponCode: 'ONCE' }, db);
+
+    expect(result.ok).toBe(true);
+    expect(db.state().orderCount).toBe(1);
+    expect(db.state().coupon?.usedCount).toBe(2);
   });
 });

@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { loadCart } from '@/lib/cart';
 import { deliveryCharge } from '@/lib/checkout-pricing';
 import { formatBdt } from '@/lib/money';
 import { prisma } from '@/lib/prisma';
+import { PlaceOrderButton } from '@/components/store/PlaceOrderButton';
 import { placeOrderAction } from './actions';
 import { sslcommerzConfigured } from '@/lib/payments';
 
@@ -45,6 +47,7 @@ export default async function CheckoutPage({
     searchParams,
   ]);
   const message = error ? CHECKOUT_ERRORS[error] : undefined;
+  const idempotencyKey = randomUUID();
 
   if (cart.lines.length === 0) {
     return (
@@ -94,6 +97,7 @@ export default async function CheckoutPage({
       )}
 
       <form action={placeOrderAction} className="mt-6 grid gap-6 lg:grid-cols-[1.6fr_1fr] lg:items-start">
+        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
         <div className="space-y-6">
           <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="font-bold">Delivery address</h2>
@@ -220,7 +224,7 @@ export default async function CheckoutPage({
             <div className="mt-3 grid gap-3 text-sm">
               <label className="grid gap-1">
                 <span className="font-medium">Coupon code (optional)</span>
-                <input name="couponCode" maxLength={40} className={inputClass} placeholder="e.g. WELCOME10" />
+                <input name="couponCode" maxLength={40} className={inputClass} placeholder="Enter coupon code" />
               </label>
               <label className="grid gap-1">
                 <span className="font-medium">Order note (optional)</span>
@@ -261,13 +265,7 @@ export default async function CheckoutPage({
               <dd>Applied if coupon is valid</dd>
             </div>
           </dl>
-          <button
-            type="submit"
-            disabled={cart.hasIssues}
-            className="mt-4 w-full rounded-lg bg-amber-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 dark:disabled:bg-slate-800 dark:disabled:text-gray-400"
-          >
-            Place order
-          </button>
+          <PlaceOrderButton disabled={cart.hasIssues} />
           <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
             Stock, coupon, and totals are rechecked on the server when you place the order.
           </p>

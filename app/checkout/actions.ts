@@ -24,6 +24,8 @@ export async function placeOrderAction(formData: FormData) {
   const addressId = text(formData, 'addressId', 64) || null;
   const couponCode = text(formData, 'couponCode', 40) || null;
   const note = text(formData, 'note', 500) || null;
+  const rawKey = text(formData, 'idempotencyKey', 64);
+  const idempotencyKey = /^[A-Za-z0-9_-]{8,64}$/.test(rawKey) ? rawKey : null;
   const paymentRaw = text(formData, 'paymentMethod', 20);
   const paymentMethod: PaymentMethod = paymentRaw === 'SSLCOMMERZ' ? 'SSLCOMMERZ' : 'COD';
   if (paymentMethod === 'SSLCOMMERZ' && !sslcommerzConfigured()) fail('payment-unavailable');
@@ -52,7 +54,14 @@ export async function placeOrderAction(formData: FormData) {
     };
   }
 
-  const result = await placeOrder(user.id, { addressId, shipping, couponCode, note, paymentMethod });
+  const result = await placeOrder(user.id, {
+    addressId,
+    shipping,
+    couponCode,
+    note,
+    paymentMethod,
+    idempotencyKey,
+  });
   if (!result.ok) fail(result.reason);
 
   revalidatePath('/cart');
