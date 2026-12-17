@@ -13,7 +13,7 @@ export interface ProductFormValues {
 }
 
 const taka = (paisa: number | null) => (paisa === null ? '' : (paisa / 100).toFixed(2));
-const inputClass = 'rounded-lg border border-gray-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm';
+const inputClass = 'rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink';
 
 /** Shared create/edit product form. Prices are entered in taka and converted to paisa server-side. */
 export function ProductForm({
@@ -84,7 +84,7 @@ export function ProductForm({
         </select>
       </label>
       {children}
-      <button type="submit" className="rounded-lg bg-amber-400 px-4 py-2 font-bold text-slate-950 hover:bg-amber-300 justify-self-start">
+      <button type="submit" className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover justify-self-start">
         {submitLabel}
       </button>
     </form>

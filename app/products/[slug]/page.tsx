@@ -13,6 +13,7 @@ import { ProductCard } from '@/components/store/ProductCard';
 import { Badge } from '@/components/ui/badge';
 import { wishlistProductIds } from '@/lib/wishlist';
 import { formatPrice } from '@/lib/money';
+import { feesFromSettings, getStoreSettings } from '@/lib/store-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,10 +43,11 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
 
 export default async function ProductPage({ params, searchParams }: ProductPageProps) {
   const { slug } = await params;
-  const [{ reviewError, variant }, product, user] = await Promise.all([
+  const [{ reviewError, variant }, product, user, settings] = await Promise.all([
     searchParams,
     getProductDetail(slug),
     getCurrentUser(),
+    getStoreSettings(),
   ]);
   if (!product) notFound();
 
@@ -199,6 +201,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
               productId={product.id}
               wishlisted={wishlistedIds.has(product.id)}
               initialVariantId={variant}
+              deliveryFees={feesFromSettings(settings)}
             />
           </div>
         </aside>

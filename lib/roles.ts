@@ -9,6 +9,28 @@ export function roleFromPublicMetadata(metadata: unknown): Role {
   return 'CUSTOMER';
 }
 
+function roleValue(container: unknown): Role | null {
+  if (!container || typeof container !== 'object') return null;
+  const value = (container as Record<string, unknown>).role;
+  if (typeof value !== 'string') return null;
+  return value.toLowerCase() === 'admin' ? 'ADMIN' : 'CUSTOMER';
+}
+
+/**
+ * Read the role from Clerk session token claims. Custom session tokens may
+ * expose it at top level or under `metadata`; returns null when the claim was
+ * not included so callers can fall back to currentUser().publicMetadata.
+ */
+export function roleFromSessionClaims(claims: unknown): Role | null {
+  if (!claims || typeof claims !== 'object') return null;
+  const record = claims as Record<string, unknown>;
+  return (
+    roleValue(record) ??
+    roleValue(record.publicMetadata) ??
+    roleValue(record.metadata)
+  );
+}
+
 export function isAdmin(role: Role | null | undefined): boolean {
   return role === 'ADMIN';
 }

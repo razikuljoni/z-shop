@@ -33,8 +33,12 @@ enum DeliveryZone {
 enum OrderStatus {
   PENDING_CONFIRMATION
   CONFIRMED
+  PACKED
   SHIPPED
+  OUT_FOR_DELIVERY
   DELIVERED
+  DELIVERY_FAILED
+  RETURNED_TO_STORE
   CANCELLED
   RETURNED
 }
@@ -94,6 +98,7 @@ model Product {
   basePrice      Int
   compareAtPrice Int?
   status         ProductStatus @default(DRAFT)
+  archivedAt     DateTime?
   images         String[]
   features       String[]
   specifications Json?
@@ -203,6 +208,8 @@ model Order {
   tranId String?
   valId  String?
   paidAt DateTime?
+  courierName    String?
+  trackingNumber String?
   /** Client-supplied per-form key so a double submit returns the same order. */
   idempotencyKey String? @unique
 
@@ -210,6 +217,7 @@ model Order {
   updatedAt DateTime    @updatedAt
   items     OrderItem[]
   returnRequests ReturnRequest[]
+  events    OrderEvent[]
 
   @@index([userId])
   @@index([status])
@@ -287,6 +295,56 @@ model WishlistItem {
 
   @@unique([userId, productId])
   @@index([productId])
+}
+
+model OrderEvent {
+  id         String       @id @default(cuid())
+  orderId    String
+  order      Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type       String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus?
+  message    String
+  actorId    String?
+  actorEmail String?
+  createdAt  DateTime     @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorEmail String?
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action])
+}
+
+model MediaAsset {
+  id        String   @id @default(cuid())
+  url       String   @unique
+  alt       String   @default("")
+  createdBy String?
+  createdAt DateTime @default(now())
+}
+
+model StoreSettings {
+  id                String   @id @default("default")
+  storeName         String   @default("Z Shop")
+  supportPhone      String   @default("")
+  supportEmail      String   @default("")
+  supportHours      String   @default("")
+  insideDhakaFee    Int      @default(6000)
+  outsideDhakaFee   Int      @default(12000)
+  codEnabled        Boolean  @default(true)
+  sslcommerzEnabled Boolean  @default(false)
+  updatedAt         DateTime @updatedAt
 }
 
 model Address {

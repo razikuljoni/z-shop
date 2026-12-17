@@ -7,21 +7,24 @@ export interface TrackingStep {
   state: 'done' | 'current' | 'upcoming';
 }
 
-const TRACK_STEPS = ['Placed', 'Confirmed', 'Shipped', 'Out for delivery', 'Delivered'] as const;
+const TRACK_STEPS = ['Placed', 'Confirmed', 'Packed', 'Shipped', 'Out for delivery', 'Delivered'] as const;
 
 /** Timeline step states for a public order status. Cancelled/returned orders stop early. */
 export function trackingSteps(status: string): TrackingStep[] {
   const reached =
-    status === 'DELIVERED'
-      ? 5
-      : status === 'SHIPPED'
-        ? 4
-        : status === 'CONFIRMED'
-          ? 2
-          : status === 'PENDING_CONFIRMATION'
-            ? 1
-            : 1;
-  const halted = status === 'CANCELLED' || status === 'RETURNED';
+    status === 'DELIVERED' || status === 'RETURNED'
+      ? 6
+      : status === 'OUT_FOR_DELIVERY' || status === 'DELIVERY_FAILED'
+        ? 5
+        : status === 'SHIPPED'
+          ? 4
+          : status === 'PACKED'
+            ? 3
+            : status === 'CONFIRMED'
+              ? 2
+              : 1;
+  const halted =
+    status === 'CANCELLED' || status === 'RETURNED' || status === 'RETURNED_TO_STORE' || status === 'DELIVERY_FAILED';
   return TRACK_STEPS.map((label, index) => {
     const position = index + 1;
     let state: TrackingStep['state'];

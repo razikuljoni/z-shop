@@ -3,6 +3,7 @@ import { prisma } from './prisma';
 import { MAX_QUANTITY_PER_LINE, unitPrice } from './cart-pricing';
 import { couponDiscount, couponEligibility, orderTotals } from './checkout-pricing';
 import { lineTotal } from './money';
+import { feesFromSettings } from './store-settings';
 import type { DeliveryZone, PaymentMethod, Prisma, PrismaClient } from '../prisma/generated/client';
 
 export type PlaceOrderFailure =
@@ -213,7 +214,8 @@ export async function placeOrder(
       if (claimed.count !== 1) throw new PlaceOrderAbort('invalid-coupon');
     }
 
-    const totals = orderTotals(subtotal, discount, shipping.zone);
+    const settings = await tx.storeSettings.findUnique({ where: { id: 'default' } });
+    const totals = orderTotals(subtotal, discount, shipping.zone, settings ? feesFromSettings(settings) : undefined);
 
     // Decrement stock atomically per variant; abort if a concurrent buyer took it.
     for (const line of lines) {

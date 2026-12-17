@@ -96,6 +96,7 @@ function searchCondition(q: string): Prisma.Sql {
 /** Conditions shared by the page and facet queries; facet dimensions are added per query. */
 function baseConditions(q: string): Prisma.Sql[] {
   const conditions: Prisma.Sql[] = [Prisma.sql`p."status" = 'ACTIVE'`];
+  conditions.push(Prisma.sql`p."archivedAt" IS NULL`);
   if (q) conditions.push(searchCondition(q));
   return conditions;
 }
@@ -310,12 +311,12 @@ export async function getCategories(): Promise<CategorySummary[]> {
       slug: true,
       description: true,
       products: {
-        where: { status: 'ACTIVE' },
+        where: { status: 'ACTIVE', archivedAt: null },
         orderBy: { createdAt: 'desc' },
         take: 1,
         select: { images: true },
       },
-      _count: { select: { products: { where: { status: 'ACTIVE' } } } },
+      _count: { select: { products: { where: { status: 'ACTIVE', archivedAt: null } } } },
     },
   });
 
@@ -337,7 +338,7 @@ export async function getCategoryBySlug(slug: string) {
 
 export async function getNewArrivals(limit = 8): Promise<CatalogProduct[]> {
   const products = await prisma.product.findMany({
-    where: { status: 'ACTIVE' },
+    where: { status: 'ACTIVE', archivedAt: null },
     orderBy: { createdAt: 'desc' },
     take: limit,
     select: {
@@ -409,7 +410,7 @@ export async function getProductBySlug(slug: string) {
 /** Serialisable product detail for the server page. */
 export async function getProductDetail(slug: string) {
   const product = await getProductBySlug(slug);
-  if (!product || product.status !== 'ACTIVE') return null;
+  if (!product || product.status !== 'ACTIVE' || product.archivedAt) return null;
 
   const reviewCount = product.reviews.length;
   const rating =

@@ -1,10 +1,11 @@
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { auth, currentUser } from '@clerk/nextjs/server';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { prisma } from './prisma';
 import { clerkConfigured } from './clerk-config';
-import { assertAdminRole, roleFromPublicMetadata } from './roles';
+import { can, type Permission } from './permissions';
+import { roleFromPublicMetadata, roleFromSessionClaims } from './roles';
 import type { Role } from '../prisma/generated/client';
 import { mergeGuestCartIntoUser } from './cart';
 
@@ -21,13 +22,13 @@ export interface CurrentUser {
 
 /**
  * Resolve the signed-in Clerk user and mirror it into the Neon User row.
- * Role comes from Clerk publicMetadata.role, refreshed on every call; clients
- * never supply it. React cache dedupes layout/page calls within one request.
+ * Role claims come from the Clerk session token when present, with
+ * currentUser().publicMetadata as the source when the token has no role claim.
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!clerkConfigured()) return null;
 
-  const { userId } = await auth();
+  const { userId, sessionClaims } = await auth();
   if (!userId) return null;
 
   const clerkUser = await currentUser();
@@ -43,7 +44,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(' ').trim() ||
     clerkUser.username ||
     null;
-  const role = roleFromPublicMetadata(clerkUser.publicMetadata);
+  const role = roleFromSessionClaims(sessionClaims) ?? roleFromPublicMetadata(clerkUser.publicMetadata);
 
   const mirrored = await prisma.user.upsert({
     where: { clerkId: userId },
@@ -68,9 +69,17 @@ export async function requireAccountUser(returnTo = '/account'): Promise<Current
   return user;
 }
 
-/** For admin server actions: throws so the mutation never runs. */
-export async function requireAdmin(): Promise<CurrentUser> {
+/**
+ * Central admin guard. Pages pass `{ page: true }` to fail closed with a 404;
+ * server actions and route handlers throw so the mutation never runs.
+ */
+export async function requirePermission(
+  permission: Permission,
+  options: { page?: boolean } = {},
+): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  assertAdminRole(user?.role);
-  return user;
+  if (user && can(user.role, permission)) return user;
+  if (options.page) notFound();
+  throw new Error(`Forbidden: missing ${permission}`);
 }
+

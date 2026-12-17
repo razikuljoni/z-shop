@@ -2,7 +2,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, BadgeCheck, Banknote, PackageCheck, Truck } from 'lucide-react';
 import type { CategorySummary, CatalogProduct } from '@/lib/catalog';
-import { DELIVERY_CHARGE_PAISA } from '@/lib/checkout-pricing';
 import { formatBdt } from '@/lib/money';
 import { ProductCard } from './ProductCard';
 
@@ -12,18 +11,21 @@ interface StoreHomeProps {
   deals: CatalogProduct[];
   topRated: CatalogProduct[];
   wishlistedIds?: ReadonlySet<string>;
+  deliveryFees: Record<'INSIDE_DHAKA' | 'OUTSIDE_DHAKA', number>;
 }
 
-const TRUST_ITEMS = [
-  { icon: Banknote, title: 'Cash on delivery', body: 'Pay when your order reaches you' },
-  {
-    icon: Truck,
-    title: 'Nationwide delivery',
-    body: `Inside Dhaka ${formatBdt(DELIVERY_CHARGE_PAISA.INSIDE_DHAKA)} · Outside ${formatBdt(DELIVERY_CHARGE_PAISA.OUTSIDE_DHAKA)}`,
-  },
-  { icon: BadgeCheck, title: 'Verified reviews', body: 'Only from delivered purchases' },
-  { icon: PackageCheck, title: 'Order tracking', body: 'Track every step by ID and phone' },
-];
+function trustItems(fees: Record<'INSIDE_DHAKA' | 'OUTSIDE_DHAKA', number>) {
+  return [
+    { icon: Banknote, title: 'Cash on delivery', body: 'Pay when your order reaches you' },
+    {
+      icon: Truck,
+      title: 'Nationwide delivery',
+      body: `Inside Dhaka ${formatBdt(fees.INSIDE_DHAKA)} · Outside ${formatBdt(fees.OUTSIDE_DHAKA)}`,
+    },
+    { icon: BadgeCheck, title: 'Verified reviews', body: 'Only from delivered purchases' },
+    { icon: PackageCheck, title: 'Order tracking', body: 'Track every step by ID and phone' },
+  ];
+}
 
 function ProductSection({
   title,
@@ -60,14 +62,14 @@ function ProductSection({
   );
 }
 
-export function StoreHome({ categories, newArrivals, deals, topRated, wishlistedIds }: StoreHomeProps) {
+export function StoreHome({ categories, newArrivals, deals, topRated, wishlistedIds, deliveryFees }: StoreHomeProps) {
   const heroDeals = deals.slice(0, 2);
   const promoCategories = categories.slice(0, 2);
 
   return (
     <div className="container-page space-y-10 py-5 sm:py-6">
       <section aria-label="Why shop at Z Shop" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {TRUST_ITEMS.map((item) => {
+        {trustItems(deliveryFees).map((item) => {
           const Icon = item.icon;
           return (
             <div key={item.title} className="flex items-center gap-3 rounded-xl border border-line bg-card px-3.5 py-3 shadow-soft">
@@ -272,8 +274,8 @@ export function StoreHome({ categories, newArrivals, deals, topRated, wishlisted
             <Truck size={20} className="text-primary" aria-hidden="true" />
             <h3 className="mt-2 text-sm font-semibold text-ink">Clear delivery fees</h3>
             <p className="mt-1 text-sm text-muted">
-              {formatBdt(DELIVERY_CHARGE_PAISA.INSIDE_DHAKA)} inside Dhaka and{' '}
-              {formatBdt(DELIVERY_CHARGE_PAISA.OUTSIDE_DHAKA)} outside Dhaka, shown before you order.
+              {formatBdt(deliveryFees.INSIDE_DHAKA)} inside Dhaka and{' '}
+              {formatBdt(deliveryFees.OUTSIDE_DHAKA)} outside Dhaka, shown before you order.
             </p>
           </div>
           <div>
