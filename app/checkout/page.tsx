@@ -4,8 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { loadCart } from '@/lib/cart';
+import { MAX_QUANTITY_PER_LINE, unitPrice } from '@/lib/cart-pricing';
 import { deliveryCharge } from '@/lib/checkout-pricing';
-import { formatBdt } from '@/lib/money';
+import { formatBdt, lineTotal } from '@/lib/money';
 import { prisma } from '@/lib/prisma';
 import { PlaceOrderButton } from '@/components/store/PlaceOrderButton';
 import { placeOrderAction } from './actions';
@@ -33,12 +34,12 @@ const ZONE_LABEL = { INSIDE_DHAKA: 'Inside Dhaka', OUTSIDE_DHAKA: 'Outside Dhaka
 export default async function CheckoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; buyNow?: string; qty?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect('/sign-in?redirect_url=/checkout');
 
-  const [cart, addresses, { error }] = await Promise.all([
+  const [loadedCart, addresses, { error, buyNow: buyNowParam, qty: qtyParam }] = await Promise.all([
     loadCart(user.id),
     prisma.address.findMany({
       where: { userId: user.id },
@@ -48,6 +49,50 @@ export default async function CheckoutPage({
   ]);
   const message = error ? CHECKOUT_ERRORS[error] : undefined;
   const idempotencyKey = randomUUID();
+
+  // Buy Now checks out one variant without touching the saved cart.
+  const buyNowQuantity = Math.min(
+    MAX_QUANTITY_PER_LINE,
+    Math.max(1, Math.trunc(Number(qtyParam ?? 1)) || 1),
+  );
+  let cart = loadedCart;
+  let buyNowVariantId: string | null = null;
+  if (buyNowParam) {
+    const variant = await prisma.variant.findUnique({
+      where: { id: buyNowParam },
+      include: {
+        product: { select: { id: true, slug: true, title: true, status: true, basePrice: true, images: true } },
+      },
+    });
+    if (variant && variant.product.status === 'ACTIVE') {
+      buyNowVariantId = variant.id;
+      const unit = unitPrice(variant.product.basePrice, variant.priceDelta);
+      const issue = buyNowQuantity > variant.stock ? ('over-stock' as const) : null;
+      cart = {
+        lines: [
+          {
+            id: 'buy-now',
+            variantId: variant.id,
+            productSlug: variant.product.slug,
+            title: variant.product.title,
+            variantName: variant.name,
+            sku: variant.sku,
+            image: variant.product.images[0] ?? null,
+            quantity: buyNowQuantity,
+            unitPrice: unit,
+            total: lineTotal(unit, buyNowQuantity),
+            stock: variant.stock,
+            issue,
+          },
+        ],
+        subtotal: lineTotal(unit, buyNowQuantity),
+        itemCount: buyNowQuantity,
+        hasIssues: issue !== null,
+      };
+    } else {
+      cart = { lines: [], subtotal: 0, itemCount: 0, hasIssues: false };
+    }
+  }
 
   if (cart.lines.length === 0) {
     return (
@@ -98,6 +143,12 @@ export default async function CheckoutPage({
 
       <form action={placeOrderAction} className="mt-6 grid gap-6 lg:grid-cols-[1.6fr_1fr] lg:items-start">
         <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+        {buyNowVariantId && (
+          <>
+            <input type="hidden" name="buyNowVariantId" value={buyNowVariantId} />
+            <input type="hidden" name="buyNowQuantity" value={buyNowQuantity} />
+          </>
+        )}
         <div className="space-y-6">
           <section className="rounded-xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <h2 className="font-bold">Delivery address</h2>
@@ -269,8 +320,11 @@ export default async function CheckoutPage({
           <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
             Stock, coupon, and totals are rechecked on the server when you place the order.
           </p>
-          <Link href="/cart" className="mt-2 inline-block text-xs font-semibold text-amber-700 hover:underline dark:text-amber-400">
-            Back to cart
+          <Link
+            href={buyNowVariantId ? `/products/${cart.lines[0]?.productSlug ?? ''}` : '/cart'}
+            className="mt-2 inline-block text-xs font-semibold text-amber-700 hover:underline dark:text-amber-400"
+          >
+            {buyNowVariantId ? 'Back to product' : 'Back to cart'}
           </Link>
         </aside>
       </form>

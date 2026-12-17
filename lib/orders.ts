@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from './prisma';
-import { unitPrice } from './cart-pricing';
+import { MAX_QUANTITY_PER_LINE, unitPrice } from './cart-pricing';
 import { couponDiscount, couponEligibility, orderTotals } from './checkout-pricing';
 import { lineTotal } from './money';
 import type { DeliveryZone, PaymentMethod, Prisma, PrismaClient } from '../prisma/generated/client';
@@ -49,6 +49,7 @@ export async function placeOrder(
     note?: string | null;
     paymentMethod?: PaymentMethod;
     idempotencyKey?: string | null;
+    buyNow?: { variantId: string; quantity: number } | null;
   },
   db: Pick<PrismaClient, '$transaction'> = prisma,
 ): Promise<PlaceOrderResult> {
@@ -79,39 +80,70 @@ export async function placeOrder(
       }
     }
 
-    const cart = await tx.cart.findUnique({
-      where: { userId },
-      include: {
-        items: {
-          include: {
-            product: { select: { status: true, basePrice: true, title: true } },
-            variant: { select: { name: true, sku: true, priceDelta: true, stock: true } },
-          },
-        },
-      },
-    });
-
-    if (!cart || cart.items.length === 0) throw new PlaceOrderAbort('empty-cart');
-
-    // Re-validate every line against live catalog state inside the transaction.
     const lines: { productId: string; variantId: string; title: string; variantName: string; sku: string; unit: number; quantity: number; total: number }[] = [];
     let subtotal = 0;
-    for (const item of cart.items) {
-      if (item.product.status !== 'ACTIVE') throw new PlaceOrderAbort('cart-has-issues');
-      if (item.quantity > item.variant.stock) throw new PlaceOrderAbort('cart-has-issues');
-      const unit = unitPrice(item.product.basePrice, item.variant.priceDelta);
-      const total = lineTotal(unit, item.quantity);
-      subtotal += total;
+    let cartIdToClear: string | null = null;
+
+    if (input.buyNow) {
+      // Buy Now checks out a single variant without touching the saved cart.
+      const quantity = Math.trunc(input.buyNow.quantity);
+      if (!input.buyNow.variantId || !Number.isFinite(quantity) || quantity < 1 || quantity > MAX_QUANTITY_PER_LINE) {
+        throw new PlaceOrderAbort('cart-has-issues');
+      }
+      const variant = await tx.variant.findUnique({
+        where: { id: input.buyNow.variantId },
+        include: { product: { select: { id: true, status: true, basePrice: true, title: true } } },
+      });
+      if (!variant || variant.product.status !== 'ACTIVE' || quantity > variant.stock) {
+        throw new PlaceOrderAbort('cart-has-issues');
+      }
+      const unit = unitPrice(variant.product.basePrice, variant.priceDelta);
+      const total = lineTotal(unit, quantity);
+      subtotal = total;
       lines.push({
-        productId: item.productId,
-        variantId: item.variantId,
-        title: item.product.title,
-        variantName: item.variant.name,
-        sku: item.variant.sku,
+        productId: variant.product.id,
+        variantId: variant.id,
+        title: variant.product.title,
+        variantName: variant.name,
+        sku: variant.sku,
         unit,
-        quantity: item.quantity,
+        quantity,
         total,
       });
+    } else {
+      const cart = await tx.cart.findUnique({
+        where: { userId },
+        include: {
+          items: {
+            include: {
+              product: { select: { status: true, basePrice: true, title: true } },
+              variant: { select: { name: true, sku: true, priceDelta: true, stock: true } },
+            },
+          },
+        },
+      });
+
+      if (!cart || cart.items.length === 0) throw new PlaceOrderAbort('empty-cart');
+      cartIdToClear = cart.id;
+
+      // Re-validate every line against live catalog state inside the transaction.
+      for (const item of cart.items) {
+        if (item.product.status !== 'ACTIVE') throw new PlaceOrderAbort('cart-has-issues');
+        if (item.quantity > item.variant.stock) throw new PlaceOrderAbort('cart-has-issues');
+        const unit = unitPrice(item.product.basePrice, item.variant.priceDelta);
+        const total = lineTotal(unit, item.quantity);
+        subtotal += total;
+        lines.push({
+          productId: item.productId,
+          variantId: item.variantId,
+          title: item.product.title,
+          variantName: item.variant.name,
+          sku: item.variant.sku,
+          unit,
+          quantity: item.quantity,
+          total,
+        });
+      }
     }
 
     // Resolve shipping snapshot.
@@ -220,7 +252,7 @@ export async function placeOrder(
       select: { id: true, orderNumber: true, total: true, tranId: true, paymentMethod: true },
     });
 
-    await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+    if (cartIdToClear) await tx.cartItem.deleteMany({ where: { cartId: cartIdToClear } });
 
     return { ok: true, orderId: order.id, orderNumber: order.orderNumber, total: order.total, tranId: order.tranId, paymentMethod: order.paymentMethod };
   };

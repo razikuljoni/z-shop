@@ -28,6 +28,14 @@ export function formatBdt(paisa: number): string {
   return `৳${whole}.${fraction}`;
 }
 
+/** Customer-facing price: omits .00 and keeps paisa only when non-zero. */
+export function formatPrice(paisa: number): string {
+  assertPaisa(paisa);
+  const whole = Math.trunc(paisa / PAISA_PER_TAKA).toLocaleString('en-US');
+  const remainder = paisa % PAISA_PER_TAKA;
+  return remainder === 0 ? `৳${whole}` : `৳${whole}.${String(remainder).padStart(2, '0')}`;
+}
+
 /** Percentage of an amount, rounded half-up to whole paisa. */
 export function percentOf(amountPaisa: number, percent: number): number {
   assertPaisa(amountPaisa);

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
-import { addItem, clearCart, removeItem, setQuantity } from '@/lib/cart';
+import { addItem, clearCart, loadCart, removeItem, setQuantity } from '@/lib/cart';
 
 const SIGN_IN = '/sign-in?redirect_url=/cart';
 
@@ -61,8 +61,23 @@ export async function emptyCart() {
   redirect('/cart');
 }
 
+export interface InlineCartLine {
+  productSlug: string;
+  title: string;
+  variantName: string;
+  quantity: number;
+  image: string | null;
+  total: number;
+}
+
+export interface InlineCartSummary {
+  lines: InlineCartLine[];
+  itemCount: number;
+  subtotal: number;
+}
+
 export type InlineAddResult =
-  | { ok: true }
+  | { ok: true; cart: InlineCartSummary }
   | { ok: false; reason: string; requiresAuth?: boolean };
 
 /** Card-level add to cart: returns a result instead of navigating so the card can toast in place. */
@@ -83,5 +98,20 @@ export async function addToCartInline(input: {
   if (!result.ok) return { ok: false, reason: result.reason };
 
   refresh();
-  return { ok: true };
+  const cart = await loadCart(user.id);
+  return {
+    ok: true,
+    cart: {
+      lines: cart.lines.map((line) => ({
+        productSlug: line.productSlug,
+        title: line.title,
+        variantName: line.variantName,
+        quantity: line.quantity,
+        image: line.image,
+        total: line.total,
+      })),
+      itemCount: cart.itemCount,
+      subtotal: cart.subtotal,
+    },
+  };
 }
