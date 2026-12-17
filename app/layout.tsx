@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { ClerkProvider } from '@clerk/nextjs';
 import './globals.css';
-import { AppProvider } from '@/context/AppContext';
 import { StoreHeader } from '@/components/store/StoreHeader';
 import { StoreFooter } from '@/components/store/StoreFooter';
 import { CartLink } from '@/components/store/CartLink';
@@ -28,18 +27,23 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const content = (
-    <AppProvider>
-      <div className="flex min-h-screen flex-col">
-        <StoreHeader cartSlot={<><WishlistLink /><CartLink /></>} />
-        <main className="flex-1">{children}</main>
-        <StoreFooter />
-      </div>
+    <div className="flex min-h-screen flex-col">
+      <StoreHeader cartSlot={<><WishlistLink /><CartLink /></>} />
+      <main className="flex-1">{children}</main>
+      <StoreFooter />
       <AIAdvisorDrawer />
-    </AppProvider>
+    </div>
   );
 
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem('zshop-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`,
+          }}
+        />
+      </head>
       <body
         suppressHydrationWarning
         className="bg-gray-100 dark:bg-slate-950 text-gray-900 dark:text-gray-100 min-h-screen antialiased"

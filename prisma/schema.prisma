@@ -199,6 +199,8 @@ model Order {
   tranId String?
   valId  String?
   paidAt DateTime?
+  /** Client-supplied per-form key so a double submit returns the same order. */
+  idempotencyKey String? @unique
 
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt

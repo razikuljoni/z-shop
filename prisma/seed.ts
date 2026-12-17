@@ -1,6 +1,6 @@
 import { config } from 'dotenv';
 import { createPrismaClient } from '../lib/prisma';
-import { CATEGORIES, INITIAL_COUPONS, INITIAL_PRODUCTS } from '../data/mockData';
+import { CATEGORIES, INITIAL_COUPONS, INITIAL_PRODUCTS } from './seed-data';
 import { toPaisa } from '../lib/money';
 
 config({ path: '.env.local', quiet: true });
@@ -8,6 +8,17 @@ config({ path: '.env.local', quiet: true });
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL is not set. Add the pooled Neon URL to .env.local.');
 }
+
+// Seeding is a demo/local convenience. Production catalog/coupons are owned
+// through the admin area, so refuse to run there unless explicitly forced.
+const isProduction = process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+if (isProduction && process.env.SEED_ALLOW_PRODUCTION !== 'true') {
+  throw new Error(
+    'Refusing to seed a production database. Set SEED_ALLOW_PRODUCTION=true only if you really mean it.',
+  );
+}
+
+const demoCouponsActive = process.env.SEED_DEMO_COUPONS_ACTIVE === 'true';
 
 const prisma = createPrismaClient(process.env.DATABASE_URL);
 
@@ -31,7 +42,7 @@ async function main() {
   for (const name of CATEGORIES.filter((category) => category !== 'All')) {
     const category = await prisma.category.upsert({
       where: { slug: slugify(name) },
-      update: { name },
+      update: {},
       create: { name, slug: slugify(name) },
     });
     categoryIds.set(name, category.id);
@@ -42,20 +53,11 @@ async function main() {
     if (!categoryId) continue;
 
     const slug = slugify(product.title);
+    // Existing rows are left untouched: re-seeding must never overwrite live
+    // prices, stock, or admin edits. Only missing demo rows are inserted.
     const saved = await prisma.product.upsert({
       where: { slug },
-      update: {
-        title: product.title,
-        brand: product.brand,
-        description: product.description,
-        categoryId,
-        basePrice: toPaisa(product.price),
-        compareAtPrice: product.originalPrice ? toPaisa(product.originalPrice) : null,
-        status: 'ACTIVE',
-        images: product.images,
-        features: product.features,
-        specifications: product.specifications,
-      },
+      update: {},
       create: {
         slug,
         title: product.title,
@@ -71,9 +73,10 @@ async function main() {
       },
     });
 
+    type SeedVariant = { id: string; name: string; stock: number; priceDelta?: number; attributes?: Record<string, string>; image?: string };
     const variants =
       product.variants && product.variants.length > 0
-        ? product.variants.map((variant) => ({
+        ? (product.variants as SeedVariant[]).map((variant) => ({
             sku: `DEMO-${product.id}-${variant.id}`.toUpperCase(),
             name: variant.name,
             priceDelta: Math.round((variant.priceDelta ?? 0) * 100),
@@ -95,14 +98,7 @@ async function main() {
     for (const variant of variants) {
       await prisma.variant.upsert({
         where: { sku: variant.sku },
-        update: {
-          productId: saved.id,
-          name: variant.name,
-          priceDelta: variant.priceDelta,
-          stock: variant.stock,
-          attributes: variant.attributes,
-          imageUrl: variant.imageUrl,
-        },
+        update: {},
         create: {
           productId: saved.id,
           sku: variant.sku,
@@ -126,6 +122,7 @@ async function main() {
         discountType: coupon.discountPercent ? 'PERCENT' : 'FIXED',
         value: coupon.discountPercent ?? toPaisa(coupon.discountAmount ?? 0),
         minSubtotal: toPaisa(coupon.minSubtotal),
+        isActive: demoCouponsActive,
       },
     });
   }

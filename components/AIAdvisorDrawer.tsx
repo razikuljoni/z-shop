@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { useApp } from '@/context/AppContext';
 import {
   Sparkles,
   X,
@@ -40,7 +39,13 @@ const getNextMsgId = (prefix: string) => {
 };
 
 export const AIAdvisorDrawer: React.FC = () => {
-  const { isAdvisorOpen, setIsAdvisorOpen } = useApp();
+  const [isAdvisorOpen, setIsAdvisorOpen] = useState(false);
+
+  useEffect(() => {
+    const open = () => setIsAdvisorOpen(true);
+    window.addEventListener('zshop:open-advisor', open);
+    return () => window.removeEventListener('zshop:open-advisor', open);
+  }, []);
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {

@@ -42,15 +42,42 @@ export interface InlineShipping {
  */
 export async function placeOrder(
   userId: string,
-  input: { addressId?: string | null; shipping?: InlineShipping | null; couponCode?: string | null; note?: string | null; paymentMethod?: PaymentMethod },
+  input: {
+    addressId?: string | null;
+    shipping?: InlineShipping | null;
+    couponCode?: string | null;
+    note?: string | null;
+    paymentMethod?: PaymentMethod;
+    idempotencyKey?: string | null;
+  },
   db: Pick<PrismaClient, '$transaction'> = prisma,
 ): Promise<PlaceOrderResult> {
   const couponCode = input.couponCode?.trim().toUpperCase() || null;
+  const idempotencyKey = input.idempotencyKey?.trim().slice(0, 64) || null;
 
   const run = async (tx: Prisma.TransactionClient): Promise<PlaceOrderResult> => {
     // Serialize concurrent submits on the same cart. Without the row lock two
     // requests can both consume it (and its stock) into two separate orders.
     await tx.$queryRaw`SELECT "id" FROM "Cart" WHERE "userId" = ${userId} FOR UPDATE`;
+
+    // A retried submit (same form key) returns the order it already created
+    // instead of failing on an empty cart or charging stock twice.
+    if (idempotencyKey) {
+      const existing = await tx.order.findFirst({
+        where: { idempotencyKey, userId },
+        select: { id: true, orderNumber: true, total: true, tranId: true, paymentMethod: true },
+      });
+      if (existing) {
+        return {
+          ok: true,
+          orderId: existing.id,
+          orderNumber: existing.orderNumber,
+          total: existing.total,
+          tranId: existing.tranId,
+          paymentMethod: existing.paymentMethod,
+        };
+      }
+    }
 
     const cart = await tx.cart.findUnique({
       where: { userId },
@@ -129,6 +156,18 @@ export async function placeOrder(
       }
       discount = couponDiscount(found, subtotal);
       coupon = { id: found.id, code: found.code };
+
+      // Claim one use atomically. The eligibility read above can be stale under
+      // concurrent checkouts, so the cap is re-checked in the update predicate.
+      const claimed = await tx.coupon.updateMany({
+        where: {
+          id: found.id,
+          isActive: true,
+          ...(found.maxUses === null ? {} : { usedCount: { lt: found.maxUses } }),
+        },
+        data: { usedCount: { increment: 1 } },
+      });
+      if (claimed.count !== 1) throw new PlaceOrderAbort('invalid-coupon');
     }
 
     const totals = orderTotals(subtotal, discount, shipping.zone);
@@ -158,6 +197,7 @@ export async function placeOrder(
         total: totals.total,
         couponId: coupon?.id ?? null,
         couponCode: coupon?.code ?? null,
+        idempotencyKey,
         shippingName: shipping.recipient,
         shippingPhone: shipping.phone,
         shippingAddress: [shipping.line1, shipping.line2, shipping.area].filter(Boolean).join(', '),
@@ -180,10 +220,6 @@ export async function placeOrder(
       select: { id: true, orderNumber: true, total: true, tranId: true, paymentMethod: true },
     });
 
-    if (coupon) {
-      await tx.coupon.update({ where: { id: coupon.id }, data: { usedCount: { increment: 1 } } });
-    }
-
     await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
 
     return { ok: true, orderId: order.id, orderNumber: order.orderNumber, total: order.total, tranId: order.tranId, paymentMethod: order.paymentMethod };
@@ -193,6 +229,28 @@ export async function placeOrder(
     return await db.$transaction(run);
   } catch (error) {
     if (error instanceof PlaceOrderAbort) return { ok: false, reason: error.reason };
+    // Two retries can pass the lookup above at the same time; the unique index
+    // decides the winner and the loser reads the committed order.
+    if (idempotencyKey && isUniqueViolation(error)) {
+      const existing = await prisma.order.findFirst({
+        where: { idempotencyKey, userId },
+        select: { id: true, orderNumber: true, total: true, tranId: true, paymentMethod: true },
+      });
+      if (existing) {
+        return {
+          ok: true,
+          orderId: existing.id,
+          orderNumber: existing.orderNumber,
+          total: existing.total,
+          tranId: existing.tranId,
+          paymentMethod: existing.paymentMethod,
+        };
+      }
+    }
     throw error;
   }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002';
 }
