@@ -41,8 +41,9 @@ export interface InlineShipping {
  * or inline fields. Either way it is snapshotted onto the order.
  */
 export async function placeOrder(
-  userId: string,
+  userId: string | null,
   input: {
+    guestToken?: string | null;
     addressId?: string | null;
     shipping?: InlineShipping | null;
     couponCode?: string | null;
@@ -55,11 +56,16 @@ export async function placeOrder(
 ): Promise<PlaceOrderResult> {
   const couponCode = input.couponCode?.trim().toUpperCase() || null;
   const idempotencyKey = input.idempotencyKey?.trim().slice(0, 64) || null;
+  const guestToken = userId ? null : input.guestToken?.trim() || null;
 
   const run = async (tx: Prisma.TransactionClient): Promise<PlaceOrderResult> => {
     // Serialize concurrent submits on the same cart. Without the row lock two
     // requests can both consume it (and its stock) into two separate orders.
-    await tx.$queryRaw`SELECT "id" FROM "Cart" WHERE "userId" = ${userId} FOR UPDATE`;
+    if (userId) {
+      await tx.$queryRaw`SELECT "id" FROM "Cart" WHERE "userId" = ${userId} FOR UPDATE`;
+    } else if (guestToken) {
+      await tx.$queryRaw`SELECT "id" FROM "Cart" WHERE "guestToken" = ${guestToken} FOR UPDATE`;
+    }
 
     // A retried submit (same form key) returns the order it already created
     // instead of failing on an empty cart or charging stock twice.
@@ -111,8 +117,9 @@ export async function placeOrder(
         total,
       });
     } else {
+      if (!userId && !guestToken) throw new PlaceOrderAbort('empty-cart');
       const cart = await tx.cart.findUnique({
-        where: { userId },
+        where: (userId ? { userId } : { guestToken: guestToken as string }) as Prisma.CartWhereUniqueInput,
         include: {
           items: {
             where: { savedForLater: false },
@@ -149,7 +156,7 @@ export async function placeOrder(
 
     // Resolve shipping snapshot.
     let shipping: InlineShipping | null = input.shipping ?? null;
-    if (input.addressId) {
+    if (input.addressId && userId) {
       const address = await tx.address.findFirst({ where: { id: input.addressId, userId } });
       if (!address) throw new PlaceOrderAbort('no-address');
       shipping = {
@@ -162,7 +169,7 @@ export async function placeOrder(
         zone: address.zone,
       };
     }
-    if (!shipping) {
+    if (!shipping && userId) {
       const fallback = await tx.address.findFirst({
         where: { userId },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
@@ -178,6 +185,8 @@ export async function placeOrder(
         zone: fallback.zone,
       };
     }
+
+    if (!shipping) throw new PlaceOrderAbort('no-address');
 
     // Coupon (server-side eligibility + discount).
     let discount = 0;

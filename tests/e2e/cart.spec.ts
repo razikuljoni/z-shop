@@ -1,16 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-test('cart requires a session', async ({ page }) => {
+test('guest can open the cart page', async ({ page }) => {
   await page.goto('/cart');
-  // Clerk may normalise the redirect target; accept the encoded or literal form.
-  await expect(page).toHaveURL(/\/sign-in\?redirect_url=(%2F|\/)cart$/);
+  await expect(page.getByRole('heading', { level: 1, name: /your cart/i })).toBeVisible();
 });
 
-test('signed-out visitors are asked to sign in before adding', async ({ page }) => {
+test('guest can add a product to the cart from the product page', async ({ page }) => {
   await page.goto('/search?q=headphones');
   await page.locator('main a[href^="/products/"]').first().click();
-
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Sign in to add to cart' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add to cart' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add to cart' }).first().click();
+  await expect(page.getByRole('dialog', { name: /added to cart/i })).toBeVisible();
 });

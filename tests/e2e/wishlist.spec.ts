@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('wishlist page requires a session', async ({ page }) => {
   await page.goto('/account/wishlist');
-  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page).toHaveURL(/\/sign-in(\?|$)/);
 });
 
 test('signed-out heart on a product goes to sign-in', async ({ page }) => {
