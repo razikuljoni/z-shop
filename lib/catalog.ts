@@ -7,6 +7,8 @@ export type CatalogSort = 'relevance' | 'price-asc' | 'price-desc' | 'newest' | 
 export interface CatalogQuery {
   q: string;
   category?: string;
+  brand?: string;
+  offers?: boolean;
   minPrice?: number;
   maxPrice?: number;
   minRating?: number;
@@ -29,6 +31,7 @@ export interface CatalogProduct {
   reviewCount: number;
   stock: number;
   inStock: boolean;
+  defaultVariantId?: string | null;
 }
 
 export interface CategoryFacet {
@@ -39,6 +42,7 @@ export interface CategoryFacet {
 
 export interface CatalogFacets {
   categories: CategoryFacet[];
+  brands: { name: string; count: number }[];
   priceMin: number;
   priceMax: number;
   ratings: { value: number; count: number }[];
@@ -53,7 +57,7 @@ export interface CatalogResult {
   totalPages: number;
 }
 
-export const CATALOG_PAGE_SIZE = 12;
+export const CATALOG_PAGE_SIZE = 24;
 
 interface PageRow {
   id: string;
@@ -67,11 +71,23 @@ interface FacetRow {
   id: string;
   categoryName: string;
   categorySlug: string;
+  brand: string | null;
   price: number;
+  compareAtPrice: number | null;
   rating: number;
   reviewCount: number;
   stock: number;
 }
+
+// Card and filter prices follow the cheapest in-stock variant, falling back to
+// the cheapest variant overall. Mirrors the variant select in `getCatalog`.
+const PRICE_SQL = Prisma.sql`(
+  p."basePrice" + COALESCE(
+    (SELECT MIN(v."priceDelta") FROM "Variant" v WHERE v."productId" = p.id AND v.stock > 0),
+    (SELECT MIN(v."priceDelta") FROM "Variant" v WHERE v."productId" = p.id),
+    0
+  )
+)`;
 
 function searchCondition(q: string): Prisma.Sql {
   return Prisma.sql`(p."searchVector" @@ websearch_to_tsquery('english', ${q}) OR similarity(p."title", ${q}) > 0.12)`;
@@ -87,9 +103,9 @@ function baseConditions(q: string): Prisma.Sql[] {
 function orderBy(query: CatalogQuery): Prisma.Sql {
   switch (query.sort) {
     case 'price-asc':
-      return Prisma.sql`p."basePrice" ASC, p."createdAt" DESC`;
+      return Prisma.sql`${PRICE_SQL} ASC, p."createdAt" DESC`;
     case 'price-desc':
-      return Prisma.sql`p."basePrice" DESC, p."createdAt" DESC`;
+      return Prisma.sql`${PRICE_SQL} DESC, p."createdAt" DESC`;
     case 'rating':
       return Prisma.sql`COALESCE(rv.avg_rating, 0) DESC, COALESCE(rv.review_count, 0) DESC`;
     case 'newest':
@@ -113,11 +129,13 @@ const JOIN_SQL = Prisma.sql`
   ) st ON st."productId" = p.id
 `;
 
-function pageQuery(query: CatalogQuery, offset: number): Prisma.Sql {
+function pageQuery(query: CatalogQuery, limit: number): Prisma.Sql {
   const conditions = baseConditions(query.q);
   if (query.category) conditions.push(Prisma.sql`c.slug = ${query.category}`);
-  if (query.minPrice !== undefined) conditions.push(Prisma.sql`p."basePrice" >= ${query.minPrice}`);
-  if (query.maxPrice !== undefined) conditions.push(Prisma.sql`p."basePrice" <= ${query.maxPrice}`);
+  if (query.brand) conditions.push(Prisma.sql`p."brand" = ${query.brand}`);
+  if (query.offers) conditions.push(Prisma.sql`p."compareAtPrice" IS NOT NULL AND p."compareAtPrice" > ${PRICE_SQL}`);
+  if (query.minPrice !== undefined) conditions.push(Prisma.sql`${PRICE_SQL} >= ${query.minPrice}`);
+  if (query.maxPrice !== undefined) conditions.push(Prisma.sql`${PRICE_SQL} <= ${query.maxPrice}`);
   if (query.inStock) conditions.push(Prisma.sql`COALESCE(st.total_stock, 0) > 0`);
   if (query.minRating) conditions.push(Prisma.sql`COALESCE(rv.avg_rating, 0) >= ${query.minRating}`);
 
@@ -131,14 +149,15 @@ function pageQuery(query: CatalogQuery, offset: number): Prisma.Sql {
     ${JOIN_SQL}
     WHERE ${Prisma.join(conditions, ' AND ')}
     ORDER BY ${orderBy(query)}
-    LIMIT ${CATALOG_PAGE_SIZE} OFFSET ${offset}
+    LIMIT ${limit} OFFSET 0
   `;
 }
 
 function facetQuery(query: CatalogQuery): Prisma.Sql {
   const conditions = baseConditions(query.q);
   return Prisma.sql`
-    SELECT p.id, c.name AS "categoryName", c.slug AS "categorySlug", p."basePrice" AS price,
+    SELECT p.id, c.name AS "categoryName", c.slug AS "categorySlug", p.brand AS brand,
+           ${PRICE_SQL}::int AS price, p."compareAtPrice" AS "compareAtPrice",
            COALESCE(rv.avg_rating, 0)::float AS rating,
            COALESCE(rv.review_count, 0)::int AS "reviewCount",
            COALESCE(st.total_stock, 0)::int AS stock
@@ -148,13 +167,23 @@ function facetQuery(query: CatalogQuery): Prisma.Sql {
   `;
 }
 
+function isOffer(row: FacetRow): boolean {
+  return row.compareAtPrice !== null && row.compareAtPrice > row.price;
+}
+
 function buildFacets(rows: FacetRow[], query: CatalogQuery): CatalogFacets {
+  const inStock = (row: FacetRow) => !query.inStock || row.stock > 0;
+  const inRating = (row: FacetRow) => !query.minRating || row.rating >= query.minRating;
+  const inPrice = (row: FacetRow) =>
+    (query.minPrice === undefined || row.price >= query.minPrice) &&
+    (query.maxPrice === undefined || row.price <= query.maxPrice);
+  const inCategory = (row: FacetRow) => !query.category || row.categorySlug === query.category;
+  const inBrand = (row: FacetRow) => !query.brand || row.brand === query.brand;
+  const inOffers = (row: FacetRow) => !query.offers || isOffer(row);
+
   const categoryCounts = new Map<string, { name: string; count: number }>();
   for (const row of rows) {
-    if (query.minPrice !== undefined && row.price < query.minPrice) continue;
-    if (query.maxPrice !== undefined && row.price > query.maxPrice) continue;
-    if (query.inStock && row.stock <= 0) continue;
-    if (query.minRating && row.rating < query.minRating) continue;
+    if (!inStock(row) || !inRating(row) || !inPrice(row) || !inBrand(row) || !inOffers(row)) continue;
     const current = categoryCounts.get(row.categorySlug);
     categoryCounts.set(row.categorySlug, {
       name: row.categoryName,
@@ -162,24 +191,28 @@ function buildFacets(rows: FacetRow[], query: CatalogQuery): CatalogFacets {
     });
   }
 
-  const priced = rows.filter((row) => {
-    if (query.inStock && row.stock <= 0) return false;
-    if (query.minRating && row.rating < query.minRating) return false;
-    if (query.category && row.categorySlug !== query.category) return false;
-    return true;
-  });
+  const brandCounts = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.brand) continue;
+    if (!inStock(row) || !inRating(row) || !inPrice(row) || !inCategory(row) || !inOffers(row)) continue;
+    brandCounts.set(row.brand, (brandCounts.get(row.brand) ?? 0) + 1);
+  }
+
+  const priced = rows.filter(
+    (row) => inStock(row) && inRating(row) && inCategory(row) && inBrand(row) && inOffers(row)
+  );
   const prices = priced.map((row) => row.price);
 
-  const rated = rows.filter((row) => {
-    if (query.minPrice !== undefined && row.price < query.minPrice) return false;
-    if (query.maxPrice !== undefined && row.price > query.maxPrice) return false;
-    if (query.inStock && row.stock <= 0) return false;
-    if (query.category && row.categorySlug !== query.category) return false;
-    return row.reviewCount > 0;
-  });
+  const rated = rows.filter(
+    (row) =>
+      inStock(row) && inPrice(row) && inCategory(row) && inBrand(row) && inOffers(row) && row.reviewCount > 0
+  );
 
   return {
     categories: Array.from(categoryCounts, ([slug, { name, count }]) => ({ name, slug, count })).sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name)
+    ),
+    brands: Array.from(brandCounts, ([name, count]) => ({ name, count })).sort(
       (a, b) => b.count - a.count || a.name.localeCompare(b.name)
     ),
     priceMin: prices.length > 0 ? Math.min(...prices) : 0,
@@ -193,9 +226,10 @@ function buildFacets(rows: FacetRow[], query: CatalogQuery): CatalogFacets {
 }
 
 export async function getCatalog(query: CatalogQuery): Promise<CatalogResult> {
-  const offset = (query.page - 1) * CATALOG_PAGE_SIZE;
+  // "Load more" is cumulative: page 2 includes pages 1 and 2 in the URL state.
+  const limit = CATALOG_PAGE_SIZE * query.page;
   const [rows, facetRows] = await Promise.all([
-    prisma.$queryRaw<PageRow[]>(pageQuery(query, offset)),
+    prisma.$queryRaw<PageRow[]>(pageQuery(query, limit)),
     prisma.$queryRaw<FacetRow[]>(facetQuery(query)),
   ]);
 
@@ -215,6 +249,10 @@ export async function getCatalog(query: CatalogQuery): Promise<CatalogResult> {
             compareAtPrice: true,
             images: true,
             category: { select: { name: true, slug: true } },
+            variants: {
+              orderBy: { priceDelta: 'asc' },
+              select: { id: true, priceDelta: true, stock: true },
+            },
           },
         })
       : [];
@@ -224,6 +262,8 @@ export async function getCatalog(query: CatalogQuery): Promise<CatalogResult> {
   for (const row of rows) {
     const product = byId.get(row.id);
     if (!product) continue;
+    const cheapest = product.variants.find((variant) => variant.stock > 0) ?? product.variants[0];
+    const defaultVariant = product.variants.find((variant) => variant.stock > 0) ?? null;
     ordered.push({
       id: product.id,
       slug: product.slug,
@@ -231,13 +271,14 @@ export async function getCatalog(query: CatalogQuery): Promise<CatalogResult> {
       brand: product.brand,
       categoryName: product.category.name,
       categorySlug: product.category.slug,
-      price: product.basePrice,
+      price: product.basePrice + (cheapest?.priceDelta ?? 0),
       compareAtPrice: product.compareAtPrice,
       image: product.images[0] ?? null,
       rating: row.rating,
       reviewCount: row.reviewCount,
       stock: row.stock,
       inStock: row.stock > 0,
+      defaultVariantId: defaultVariant?.id ?? null,
     });
   }
 
@@ -308,7 +349,7 @@ export async function getNewArrivals(limit = 8): Promise<CatalogProduct[]> {
       compareAtPrice: true,
       images: true,
       category: { select: { name: true, slug: true } },
-      variants: { select: { stock: true } },
+      variants: { orderBy: { priceDelta: 'asc' }, select: { id: true, priceDelta: true, stock: true } },
     },
   });
 
@@ -329,6 +370,8 @@ export async function getNewArrivals(limit = 8): Promise<CatalogProduct[]> {
   return products.map((product) => {
     const stock = product.variants.reduce((sum, variant) => sum + variant.stock, 0);
     const aggregate = ratingById.get(product.id);
+    const cheapest = product.variants.find((variant) => variant.stock > 0) ?? product.variants[0];
+    const defaultVariant = product.variants.find((variant) => variant.stock > 0) ?? null;
     return {
       id: product.id,
       slug: product.slug,
@@ -336,13 +379,14 @@ export async function getNewArrivals(limit = 8): Promise<CatalogProduct[]> {
       brand: product.brand,
       categoryName: product.category.name,
       categorySlug: product.category.slug,
-      price: product.basePrice,
+      price: product.basePrice + (cheapest?.priceDelta ?? 0),
       compareAtPrice: product.compareAtPrice,
       image: product.images[0] ?? null,
       rating: aggregate?.rating ?? 0,
       reviewCount: aggregate?.count ?? 0,
       stock,
       inStock: stock > 0,
+      defaultVariantId: defaultVariant?.id ?? null,
     };
   });
 }

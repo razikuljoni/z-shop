@@ -60,3 +60,28 @@ export async function emptyCart() {
   refresh();
   redirect('/cart');
 }
+
+export type InlineAddResult =
+  | { ok: true }
+  | { ok: false; reason: string; requiresAuth?: boolean };
+
+/** Card-level add to cart: returns a result instead of navigating so the card can toast in place. */
+export async function addToCartInline(input: {
+  variantId: string;
+  quantity?: number;
+}): Promise<InlineAddResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, reason: 'sign-in-required', requiresAuth: true };
+
+  const variantId = typeof input?.variantId === 'string' ? input.variantId : '';
+  if (!variantId) return { ok: false, reason: 'invalid-input' };
+
+  const rawQuantity = Math.trunc(Number(input?.quantity ?? 1));
+  const quantity = Number.isFinite(rawQuantity) && rawQuantity > 0 ? rawQuantity : 1;
+
+  const result = await addItem(user.id, variantId, quantity);
+  if (!result.ok) return { ok: false, reason: result.reason };
+
+  refresh();
+  return { ok: true };
+}

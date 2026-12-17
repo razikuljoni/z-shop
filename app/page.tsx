@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getCategories, getNewArrivals } from '@/lib/catalog';
+import { getCatalog, getCategories, getNewArrivals } from '@/lib/catalog';
 import { StoreHome } from '@/components/store/StoreHome';
 import { getCurrentUser } from '@/lib/auth';
 import { wishlistProductIds } from '@/lib/wishlist';
@@ -11,8 +11,25 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const [categories, newArrivals, user] = await Promise.all([getCategories(), getNewArrivals(8), getCurrentUser()]);
+  const baseQuery = { q: '', inStock: false, page: 1 } as const;
+  const [categories, newArrivals, dealsResult, topRatedResult, user] = await Promise.all([
+    getCategories(),
+    getNewArrivals(8),
+    getCatalog({ ...baseQuery, offers: true, sort: 'relevance' }),
+    getCatalog({ ...baseQuery, sort: 'rating' }),
+    getCurrentUser(),
+  ]);
   const wishlistedIds = await wishlistProductIds(user?.id ?? null);
+  const deals = dealsResult.products.slice(0, 8);
+  const topRated = topRatedResult.products.filter((product) => product.reviewCount > 0).slice(0, 4);
 
-  return <StoreHome categories={categories} newArrivals={newArrivals} wishlistedIds={wishlistedIds} />;
+  return (
+    <StoreHome
+      categories={categories}
+      newArrivals={newArrivals}
+      deals={deals}
+      topRated={topRated}
+      wishlistedIds={wishlistedIds}
+    />
+  );
 }

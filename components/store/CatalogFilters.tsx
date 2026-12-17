@@ -1,15 +1,23 @@
 import Link from 'next/link';
+import { SlidersHorizontal } from 'lucide-react';
 import { formatBdt } from '@/lib/money';
 import { catalogHref } from '@/lib/catalog-params';
 import type { CatalogFacets, CatalogQuery } from '@/lib/catalog';
 
-const SORT_OPTIONS = [
-  { label: 'Relevance', value: 'relevance' },
+export const SORT_OPTIONS = [
+  { label: 'Featured', value: 'relevance' },
   { label: 'Newest', value: 'newest' },
   { label: 'Price: low to high', value: 'price-asc' },
   { label: 'Price: high to low', value: 'price-desc' },
   { label: 'Top rated', value: 'rating' },
 ] as const;
+
+const ACTIVE = 'font-semibold text-primary';
+const IDLE = 'text-body hover:text-primary';
+
+function optionClass(active: boolean) {
+  return `flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm ${active ? `${ACTIVE} bg-primary-soft` : IDLE}`;
+}
 
 interface CatalogFiltersProps {
   basePath: string;
@@ -19,25 +27,18 @@ interface CatalogFiltersProps {
 }
 
 export function CatalogFilters({ basePath, query, facets, showCategories }: CatalogFiltersProps) {
-  const queryString = catalogHref('', query);
-  const activeCategory = query.category;
-
   return (
     <aside className="space-y-6 text-sm" aria-label="Filters">
       <section>
-        <h2 className="font-bold text-gray-900 dark:text-white mb-2">Sort by</h2>
-        <ul className="space-y-1">
+        <h2 className="mb-2 text-sm font-semibold text-ink">Sort by</h2>
+        <ul className="space-y-0.5">
           {SORT_OPTIONS.map((option) => {
             const active = query.sort === option.value;
             return (
               <li key={option.value}>
                 <Link
                   href={catalogHref(basePath, query, { sort: option.value, page: 1 })}
-                  className={
-                    active
-                      ? 'font-bold text-amber-600 dark:text-amber-400'
-                      : 'text-gray-600 dark:text-gray-300 hover:text-amber-600'
-                  }
+                  className={optionClass(active)}
                   aria-current={active ? 'true' : undefined}
                 >
                   {option.label}
@@ -50,38 +51,70 @@ export function CatalogFilters({ basePath, query, facets, showCategories }: Cata
 
       {showCategories && facets.categories.length > 0 && (
         <section>
-          <h2 className="font-bold text-gray-900 dark:text-white mb-2">Category</h2>
-          <ul className="space-y-1">
-            {activeCategory && (
+          <h2 className="mb-2 text-sm font-semibold text-ink">Category</h2>
+          <ul className="space-y-0.5">
+            {query.category && (
               <li>
-                <Link href={`/search${queryString}`} className="text-amber-600 dark:text-amber-400 font-bold">
+                <Link href={`/search${catalogHref('', { ...query, category: undefined })}`} className={optionClass(false)}>
                   All categories
                 </Link>
               </li>
             )}
-            {facets.categories.map((category) => (
-              <li key={category.slug}>
-                <Link
-                  href={`/category/${category.slug}${queryString}`}
-                  className={
-                    activeCategory === category.slug
-                      ? 'font-bold text-amber-600 dark:text-amber-400'
-                      : 'text-gray-600 dark:text-gray-300 hover:text-amber-600'
-                  }
-                >
-                  {category.name}{' '}
-                  <span className="text-xs text-gray-400">({category.count})</span>
+            {facets.categories.map((category) => {
+              const active = query.category === category.slug;
+              return (
+                <li key={category.slug}>
+                  <Link
+                    href={`/category/${category.slug}${catalogHref('', { ...query, category: undefined })}`}
+                    className={optionClass(active)}
+                    aria-current={active ? 'true' : undefined}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{category.name}</span>
+                    <span className="text-xs text-muted">({category.count})</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {facets.brands.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold text-ink">Brand</h2>
+          <ul className="max-h-56 space-y-0.5 overflow-y-auto pr-1">
+            {query.brand && (
+              <li>
+                <Link href={catalogHref(basePath, query, { brand: undefined, page: 1 })} className={optionClass(false)}>
+                  All brands
                 </Link>
               </li>
-            ))}
+            )}
+            {facets.brands.map((brand) => {
+              const active = query.brand === brand.name;
+              return (
+                <li key={brand.name}>
+                  <Link
+                    href={catalogHref(basePath, query, { brand: active ? undefined : brand.name, page: 1 })}
+                    className={optionClass(active)}
+                    aria-current={active ? 'true' : undefined}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{brand.name}</span>
+                    <span className="text-xs text-muted">({brand.count})</span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
 
       <section>
-        <h2 className="font-bold text-gray-900 dark:text-white mb-2">Price (৳)</h2>
+        <h2 className="mb-2 text-sm font-semibold text-ink">Price (৳)</h2>
         <form action={basePath} method="get" className="space-y-2">
           {query.q && <input type="hidden" name="q" value={query.q} />}
+          {query.brand && <input type="hidden" name="brand" value={query.brand} />}
+          {query.offers && <input type="hidden" name="offers" value="1" />}
           {query.sort !== 'relevance' && <input type="hidden" name="sort" value={query.sort} />}
           {query.minRating !== undefined && <input type="hidden" name="rating" value={query.minRating} />}
           {query.inStock && <input type="hidden" name="stock" value="1" />}
@@ -98,9 +131,9 @@ export function CatalogFilters({ basePath, query, facets, showCategories }: Cata
               inputMode="numeric"
               placeholder={facets.priceMin > 0 ? String(facets.priceMin / 100) : 'Min'}
               defaultValue={query.minPrice !== undefined ? query.minPrice / 100 : ''}
-              className="w-full min-w-0 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-sm"
+              className="h-11 w-full min-w-0 rounded-lg border border-line bg-card px-2.5 text-sm text-ink placeholder:text-muted focus:border-primary"
             />
-            <span className="text-gray-400">–</span>
+            <span className="text-muted">–</span>
             <label htmlFor="max-price" className="sr-only">
               Maximum price
             </label>
@@ -113,26 +146,26 @@ export function CatalogFilters({ basePath, query, facets, showCategories }: Cata
               inputMode="numeric"
               placeholder={facets.priceMax > 0 ? String(facets.priceMax / 100) : 'Max'}
               defaultValue={query.maxPrice !== undefined ? query.maxPrice / 100 : ''}
-              className="w-full min-w-0 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-sm"
+              className="h-11 w-full min-w-0 rounded-lg border border-line bg-card px-2.5 text-sm text-ink placeholder:text-muted focus:border-primary"
             />
           </div>
           <button
             type="submit"
-            className="w-full rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold py-1.5 hover:bg-slate-700 dark:hover:bg-white transition-colors"
+            className="h-11 w-full rounded-lg bg-primary text-sm font-semibold text-white hover:bg-primary-hover"
           >
             Apply price
           </button>
         </form>
         {facets.priceMax > 0 && (
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-2 text-xs text-muted tabular-nums">
             Catalog range: {formatBdt(facets.priceMin)} – {formatBdt(facets.priceMax)}
           </p>
         )}
       </section>
 
       <section>
-        <h2 className="font-bold text-gray-900 dark:text-white mb-2">Customer rating</h2>
-        <ul className="space-y-1">
+        <h2 className="mb-2 text-sm font-semibold text-ink">Customer rating</h2>
+        <ul className="space-y-0.5">
           {facets.ratings.map((option) => {
             const active = query.minRating === option.value;
             return (
@@ -142,41 +175,42 @@ export function CatalogFilters({ basePath, query, facets, showCategories }: Cata
                     minRating: active ? undefined : option.value,
                     page: 1,
                   })}
-                  className={
-                    active
-                      ? 'font-bold text-amber-600 dark:text-amber-400'
-                      : 'text-gray-600 dark:text-gray-300 hover:text-amber-600'
-                  }
+                  className={optionClass(active)}
+                  aria-current={active ? 'true' : undefined}
                 >
-                  {option.value}★ &amp; up <span className="text-xs text-gray-400">({option.count})</span>
+                  {option.value}★ &amp; up <span className="text-xs text-muted">({option.count})</span>
                 </Link>
               </li>
             );
           })}
           {facets.ratings.every((option) => option.count === 0) && (
-            <li className="text-xs text-gray-500 dark:text-gray-400">
-              No reviews yet. Ratings appear after verified purchases.
-            </li>
+            <li className="text-xs text-muted">Ratings appear after verified purchases.</li>
           )}
         </ul>
       </section>
 
-      <section>
-        <h2 className="font-bold text-gray-900 dark:text-white mb-2">Availability</h2>
+      <section className="space-y-1">
+        <h2 className="mb-2 text-sm font-semibold text-ink">Availability</h2>
+        <Link
+          href={catalogHref(basePath, query, { offers: !query.offers, page: 1 })}
+          className={optionClass(Boolean(query.offers))}
+          aria-pressed={Boolean(query.offers)}
+        >
+          On offer only
+        </Link>
         <Link
           href={catalogHref(basePath, query, { inStock: !query.inStock, page: 1 })}
-          className={
-            query.inStock
-              ? 'font-bold text-amber-600 dark:text-amber-400'
-              : 'text-gray-600 dark:text-gray-300 hover:text-amber-600'
-          }
+          className={optionClass(query.inStock)}
+          aria-pressed={query.inStock}
         >
-          {query.inStock ? '✓ In stock only' : 'In stock only'}
+          In stock only
         </Link>
       </section>
 
       <Link
         href={catalogHref(basePath, query, {
+          brand: undefined,
+          offers: false,
           minPrice: undefined,
           maxPrice: undefined,
           minRating: undefined,
@@ -184,9 +218,9 @@ export function CatalogFilters({ basePath, query, facets, showCategories }: Cata
           sort: 'relevance',
           page: 1,
         })}
-        className="inline-block text-xs font-bold text-gray-600 dark:text-gray-300 hover:text-amber-600 underline"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
       >
-        Clear filters
+        <SlidersHorizontal size={14} aria-hidden="true" /> Clear all filters
       </Link>
     </aside>
   );
