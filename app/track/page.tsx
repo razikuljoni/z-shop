@@ -1,17 +1,18 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Check, Circle, MapPin, Package, Phone, Search } from 'lucide-react';
 import { trackOrder, trackingSteps } from '@/lib/order-tracking';
 import { formatPrice } from '@/lib/money';
 import { ORDER_STATUS_LABEL } from '@/lib/order-lifecycle';
+import { pageMetadata } from '@/lib/seo';
 import type { OrderStatus } from '../../prisma/generated/client';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: 'Track your order',
   description: 'Track your Z Shop order with your order number and phone number.',
-};
+  path: '/track',
+});
 
 export default async function TrackPage({
   searchParams,

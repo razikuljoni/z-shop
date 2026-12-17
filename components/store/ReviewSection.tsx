@@ -136,9 +136,6 @@ export function ReviewSection({
               <p className="mt-1.5 whitespace-pre-line text-sm text-body">{review.body}</p>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
                 <Badge variant="success">Verified purchase</Badge>
-                {review.helpfulCount > 0 && (
-                  <span className="text-muted">{review.helpfulCount} found this helpful</span>
-                )}
               </div>
             </li>
           ))}

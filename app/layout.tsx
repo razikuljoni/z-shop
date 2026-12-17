@@ -16,6 +16,7 @@ import { CartLink } from '@/components/store/CartLink';
 import { WishlistLink } from '@/components/store/WishlistLink';
 import { MobileBottomNav } from '@/components/store/MobileBottomNavServer';
 import { AIAdvisorDrawer } from '@/components/AIAdvisorDrawer';
+import { AnalyticsConsent } from '@/components/store/AnalyticsConsent';
 import { MiniCartDrawer } from '@/components/store/MiniCartDrawer';
 import { clerkConfigured } from '@/lib/clerk-config';
 import { siteUrl } from '@/lib/site';
@@ -33,7 +34,14 @@ export const metadata: Metadata = {
     siteName: 'Z Shop',
     type: 'website',
     locale: 'en_BD',
+    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'Z Shop — everyday essentials in Bangladesh' }],
   },
+  twitter: {
+    card: 'summary_large_image',
+  },
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } }
+    : {}),
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -54,6 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <AIAdvisorDrawer />
       <MiniCartDrawer />
       <Toaster position="bottom-center" richColors closeButton />
+      <AnalyticsConsent />
     </div>
   );
 
