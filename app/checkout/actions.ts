@@ -14,12 +14,19 @@ function text(formData: FormData, key: string, max = 200): string {
   return typeof raw === 'string' ? raw.trim().slice(0, max) : '';
 }
 
-function fail(reason: string): never {
-  redirect(`/checkout?error=${encodeURIComponent(reason)}`);
-}
 
 export async function placeOrderAction(formData: FormData) {
   const user = await requireAccountUser();
+  const buyNowVariantId = text(formData, 'buyNowVariantId', 64) || null;
+  const buyNowQuantityRaw = Number(text(formData, 'buyNowQuantity', 4));
+  const buyNowQuantity = Number.isFinite(buyNowQuantityRaw) ? Math.trunc(buyNowQuantityRaw) : 1;
+  const buyNow = buyNowVariantId ? { variantId: buyNowVariantId, quantity: buyNowQuantity } : null;
+  const buyNowQuery = buyNowVariantId
+    ? `&buyNow=${encodeURIComponent(buyNowVariantId)}&qty=${encodeURIComponent(String(buyNowQuantity))}`
+    : '';
+  const fail = (reason: string): never => {
+    redirect(`/checkout?error=${encodeURIComponent(reason)}${buyNowQuery}`);
+  };
 
   const addressId = text(formData, 'addressId', 64) || null;
   const couponCode = text(formData, 'couponCode', 40) || null;
@@ -28,7 +35,7 @@ export async function placeOrderAction(formData: FormData) {
   const idempotencyKey = /^[A-Za-z0-9_-]{8,64}$/.test(rawKey) ? rawKey : null;
   const paymentRaw = text(formData, 'paymentMethod', 20);
   const paymentMethod: PaymentMethod = paymentRaw === 'SSLCOMMERZ' ? 'SSLCOMMERZ' : 'COD';
-  if (paymentMethod === 'SSLCOMMERZ' && !sslcommerzConfigured()) fail('payment-unavailable');
+  if (paymentMethod === 'SSLCOMMERZ' && !sslcommerzConfigured()) return fail('payment-unavailable');
 
   let shipping: InlineShipping | null = null;
   if (!addressId) {
@@ -39,10 +46,10 @@ export async function placeOrderAction(formData: FormData) {
     const city = text(formData, 'city', 100);
     const area = text(formData, 'area', 100);
     const zoneValue = text(formData, 'zone', 20);
-    if (!recipient || !phone || !line1 || !city) fail('invalid-input');
-    if (!/^[0-9+\-\s]{6,20}$/.test(phone)) fail('invalid-input');
-    if (zoneValue !== 'INSIDE_DHAKA' && zoneValue !== 'OUTSIDE_DHAKA') fail('invalid-input');
-    const zone: DeliveryZone = zoneValue;
+    if (!recipient || !phone || !line1 || !city) return fail('invalid-input');
+    if (!/^[0-9+\-\s]{6,20}$/.test(phone)) return fail('invalid-input');
+    if (zoneValue !== 'INSIDE_DHAKA' && zoneValue !== 'OUTSIDE_DHAKA') return fail('invalid-input');
+    const zone: DeliveryZone = zoneValue === 'OUTSIDE_DHAKA' ? 'OUTSIDE_DHAKA' : 'INSIDE_DHAKA';
     shipping = {
       recipient,
       phone,
@@ -61,8 +68,9 @@ export async function placeOrderAction(formData: FormData) {
     note,
     paymentMethod,
     idempotencyKey,
+    buyNow,
   });
-  if (!result.ok) fail(result.reason);
+  if (!result.ok) return fail(result.reason);
 
   revalidatePath('/cart');
   revalidatePath('/', 'layout');

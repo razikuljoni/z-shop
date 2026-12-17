@@ -112,6 +112,17 @@ function createFakeDb(initial: FakeState, failOnVariant?: string) {
           },
         },
         variant: {
+          findUnique: async ({ where }: { where: { id: string } }) => {
+            if (!(where.id in state.variantStock)) return null;
+            return {
+              id: where.id,
+              name: 'Default',
+              sku: 'SKU',
+              priceDelta: 0,
+              stock: state.variantStock[where.id],
+              product: { id: 'product-1', status: 'ACTIVE', basePrice: 1000, title: 'Test product' },
+            };
+          },
           updateMany: async ({
             where,
             data,
@@ -285,5 +296,43 @@ describe('placeOrder transaction', () => {
     expect(result.ok).toBe(true);
     expect(db.state().orderCount).toBe(1);
     expect(db.state().coupon?.usedCount).toBe(2);
+  });
+
+  it('checks out Buy Now without touching the saved cart', async () => {
+    const db = createFakeDb({
+      cart: { id: 'cart-1', items: [{ variantId: 'v1', quantity: 2 }] },
+      variantStock: { v1: 5, v2: 3 },
+      orderCount: 0,
+    });
+
+    const result = await placeOrder(
+      'user-1',
+      { addressId: 'addr-1', buyNow: { variantId: 'v2', quantity: 1 } },
+      db,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(db.state().orderCount).toBe(1);
+    expect(db.state().variantStock.v2).toBe(2);
+    expect(db.state().variantStock.v1).toBe(5);
+    expect(db.state().cart?.items).toEqual([{ variantId: 'v1', quantity: 2 }]);
+  });
+
+  it('rejects Buy Now when the requested quantity exceeds stock', async () => {
+    const db = createFakeDb({
+      cart: { id: 'cart-1', items: [{ variantId: 'v1', quantity: 1 }] },
+      variantStock: { v1: 5 },
+      orderCount: 0,
+    });
+
+    const result = await placeOrder(
+      'user-1',
+      { addressId: 'addr-1', buyNow: { variantId: 'v1', quantity: 6 } },
+      db,
+    );
+
+    expect(result).toEqual({ ok: false, reason: 'cart-has-issues' });
+    expect(db.state().orderCount).toBe(0);
+    expect(db.state().variantStock.v1).toBe(5);
   });
 });

@@ -1,22 +1,24 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Truck, RotateCcw, ShieldCheck } from 'lucide-react';
-import { getProductDetail } from '@/lib/catalog';
+import { ChevronRight, RotateCcw, ShieldCheck, Truck } from 'lucide-react';
+import { getCatalog, getProductDetail } from '@/lib/catalog';
 import { getCurrentUser } from '@/lib/auth';
 import { findReviewableItemId } from '@/lib/reviews';
 import { siteUrl } from '@/lib/site';
 import { ProductGallery } from '@/components/store/ProductGallery';
 import { VariantPicker } from '@/components/store/VariantPicker';
 import { RatingStars, ReviewSection } from '@/components/store/ReviewSection';
-import { WishlistToggle } from '@/components/store/WishlistToggle';
+import { ProductCard } from '@/components/store/ProductCard';
+import { Badge } from '@/components/ui/badge';
 import { wishlistProductIds } from '@/lib/wishlist';
+import { formatPrice } from '@/lib/money';
 
 export const dynamic = 'force-dynamic';
 
 type ProductPageProps = {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ reviewError?: string }>;
+  searchParams: Promise<{ reviewError?: string; variant?: string }>;
 };
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
@@ -40,7 +42,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
 
 export default async function ProductPage({ params, searchParams }: ProductPageProps) {
   const { slug } = await params;
-  const [{ reviewError }, product, user] = await Promise.all([
+  const [{ reviewError, variant }, product, user] = await Promise.all([
     searchParams,
     getProductDetail(slug),
     getCurrentUser(),
@@ -56,12 +58,24 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
           ? 'Check your rating and review text, then try again.'
           : undefined;
 
-  const reviewOrderItemId = user ? await findReviewableItemId(user.id, product.id) : null;
-  const wishlisted = user ? (await wishlistProductIds(user.id)).has(product.id) : false;
+  const [reviewOrderItemId, wishlistedIds, relatedResult] = await Promise.all([
+    user ? findReviewableItemId(user.id, product.id) : Promise.resolve(null),
+    user ? wishlistProductIds(user.id) : Promise.resolve(new Set<string>()),
+    getCatalog({
+      q: '',
+      category: product.categorySlug,
+      inStock: true,
+      sort: 'newest',
+      page: 1,
+    }),
+  ]);
+  const related = relatedResult.products.filter((item) => item.id !== product.id).slice(0, 4);
 
   const lowestPrice =
-    product.variants.length > 0 ? Math.min(...product.variants.map((variant) => variant.price)) : product.price;
-  const inStock = product.variants.some((variant) => variant.stock > 0);
+    product.variants.length > 0
+      ? Math.min(...product.variants.filter((item) => item.stock > 0).map((item) => item.price), ...product.variants.map((item) => item.price))
+      : product.price;
+  const inStock = product.variants.some((item) => item.stock > 0);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -70,7 +84,6 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     description: product.description,
     brand: product.brand ? { '@type': 'Brand', name: product.brand } : undefined,
     image: product.images,
-    sku: product.variants[0]?.sku,
     offers: {
       '@type': 'Offer',
       priceCurrency: 'BDT',
@@ -78,7 +91,6 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
       availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
       url: `${siteUrl()}/products/${product.slug}`,
     },
-    // Only emitted when real verified reviews exist; never invented.
     ...(product.reviewCount > 0
       ? {
           aggregateRating: {
@@ -91,108 +103,121 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-6 space-y-8">
+    <div className="container-page py-5 sm:py-6">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
 
-      <nav aria-label="Breadcrumb" className="text-xs text-gray-500 dark:text-gray-400">
-        <Link href="/" className="hover:underline">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-[13px] text-muted">
+        <Link href="/" className="hover:text-primary">
           Home
-        </Link>{' '}
-        /{' '}
-        <Link href={`/category/${product.categorySlug}`} className="hover:underline">
+        </Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <Link href={`/category/${product.categorySlug}`} className="hover:text-primary">
           {product.categoryName}
-        </Link>{' '}
-        / <span className="text-gray-700 dark:text-gray-200">{product.title}</span>
+        </Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span className="line-clamp-1 text-body">{product.title}</span>
       </nav>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <ProductGallery images={product.images} title={product.title} />
+      <div className="mt-4 grid gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="lg:col-span-5">
+          <ProductGallery images={product.images} title={product.title} />
+        </div>
 
-        <div className="space-y-5">
+        <div className="space-y-4 lg:col-span-4">
           <div className="space-y-2">
-            <Link
-              href={`/category/${product.categorySlug}`}
-              className="text-xs font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400 hover:underline"
-            >
-              {product.categoryName}
-            </Link>
-            <h1 className="text-2xl sm:text-3xl font-black leading-tight text-gray-900 dark:text-white">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/category/${product.categorySlug}`}
+                className="text-xs font-semibold uppercase tracking-wide text-primary hover:underline"
+              >
+                {product.categoryName}
+              </Link>
+              {product.brand && (
+                <span className="text-xs text-muted">· {product.brand}</span>
+              )}
+            </div>
+            <h1 className="text-[24px] font-bold leading-tight text-ink sm:text-[28px]">
               {product.title}
             </h1>
-            {product.brand && (
-              <p className="text-sm text-gray-600 dark:text-gray-300">
-                Brand: <span className="font-bold">{product.brand}</span>
-              </p>
-            )}
-            <div className="flex items-center gap-2 text-sm">
-              <RatingStars rating={product.rating} />
+            <div className="flex flex-wrap items-center gap-2 text-[13px]">
               {product.reviewCount > 0 ? (
-                <a href="#reviews" className="text-amber-600 dark:text-amber-400 font-bold hover:underline">
-                  {product.rating.toFixed(1)} · {product.reviewCount}{' '}
-                  {product.reviewCount === 1 ? 'review' : 'reviews'}
-                </a>
+                <>
+                  <RatingStars rating={product.rating} />
+                  <a href="#reviews" className="font-semibold text-primary hover:underline">
+                    {product.rating.toFixed(1)} · {product.reviewCount}{' '}
+                    {product.reviewCount === 1 ? 'review' : 'reviews'}
+                  </a>
+                </>
               ) : (
-                <a href="#reviews" className="text-gray-500 dark:text-gray-400 hover:underline">
+                <a href="#reviews" className="text-muted hover:underline">
                   No reviews yet
                 </a>
               )}
             </div>
           </div>
 
-          <VariantPicker
-            variants={product.variants}
-            compareAtPrice={product.compareAtPrice}
-            signedIn={Boolean(user)}
-          />
-          <div className="mt-3">
-            <WishlistToggle productId={product.id} wishlisted={wishlisted} variant="labeled" />
-          </div>
-
-          <ul className="space-y-2 text-sm text-gray-700 dark:text-gray-200">
-            <li className="flex items-center gap-2">
-              <Truck size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
-              Delivery inside and outside Dhaka; charge calculated at checkout.
-            </li>
-            <li className="flex items-center gap-2">
-              <ShieldCheck size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
-              Reviews come only from delivered orders.
-            </li>
-            <li className="flex items-center gap-2">
-              <RotateCcw size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
-              Returns can be requested after delivery.
-            </li>
-          </ul>
-
           {product.features.length > 0 && (
             <section>
-              <h2 className="font-bold text-gray-900 dark:text-white mb-1.5">Highlights</h2>
-              <ul className="list-disc pl-5 space-y-1 text-sm text-gray-700 dark:text-gray-200">
-                {product.features.slice(0, 6).map((feature) => (
+              <h2 className="mb-1.5 text-sm font-semibold text-ink">Highlights</h2>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-body">
+                {product.features.slice(0, 5).map((feature) => (
                   <li key={feature}>{feature}</li>
                 ))}
               </ul>
             </section>
           )}
+
+          <div className="hidden lg:block">
+            <div className="space-y-3 rounded-2xl border border-line bg-card p-4 text-[13px] text-body shadow-soft">
+              <p className="flex items-start gap-2">
+                <Truck size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+                Delivery charge is calculated from your zone at checkout: Inside Dhaka{' '}
+                {formatPrice(6000)}, Outside Dhaka {formatPrice(12000)}.
+              </p>
+              <p className="flex items-start gap-2">
+                <RotateCcw size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+                Returns can be requested after delivery from your account orders.
+              </p>
+              <p className="flex items-start gap-2">
+                <ShieldCheck size={17} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+                Reviews come only from delivered orders.
+              </p>
+            </div>
+          </div>
         </div>
+
+        <aside className="lg:col-span-3 lg:sticky lg:top-24">
+          <div className="rounded-2xl border border-line bg-card p-4 shadow-soft sm:p-5">
+            <VariantPicker
+              variants={product.variants}
+              compareAtPrice={product.compareAtPrice}
+              signedIn={Boolean(user)}
+              productSlug={product.slug}
+              productId={product.id}
+              wishlisted={wishlistedIds.has(product.id)}
+              initialVariantId={variant}
+            />
+          </div>
+        </aside>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <section className="rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <h2 className="text-lg font-black text-gray-900 dark:text-white mb-3">Description</h2>
-          <p className="text-sm text-gray-700 dark:text-gray-200 whitespace-pre-line">{product.description}</p>
+      <div className="mt-10 grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-line bg-card p-5 shadow-soft">
+          <h2 className="mb-3 text-lg font-bold text-ink">Description</h2>
+          <p className="whitespace-pre-line text-sm text-body">{product.description}</p>
         </section>
 
         {Object.keys(product.specifications).length > 0 && (
-          <section className="rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-            <h2 className="text-lg font-black text-gray-900 dark:text-white mb-3">Specifications</h2>
-            <dl className="divide-y divide-gray-100 dark:divide-slate-800 text-sm">
+          <section className="rounded-2xl border border-line bg-card p-5 shadow-soft">
+            <h2 className="mb-3 text-lg font-bold text-ink">Specifications</h2>
+            <dl className="divide-y divide-line text-sm">
               {Object.entries(product.specifications).map(([key, value]) => (
                 <div key={key} className="grid grid-cols-2 gap-3 py-2">
-                  <dt className="font-semibold text-gray-600 dark:text-gray-300">{key}</dt>
-                  <dd className="text-gray-900 dark:text-gray-100">{value}</dd>
+                  <dt className="font-semibold text-muted">{key}</dt>
+                  <dd className="text-ink">{value}</dd>
                 </div>
               ))}
             </dl>
@@ -200,11 +225,41 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
         )}
       </div>
 
-      <ReviewSection
-        product={product}
-        reviewOrderItemId={reviewOrderItemId}
-        reviewError={reviewErrorMessage}
-      />
+      <section className="mt-6 grid gap-3 rounded-2xl border border-line bg-card p-5 text-sm text-body shadow-soft sm:grid-cols-3">
+        <div>
+          <h2 className="mb-1 font-semibold text-ink">Delivery</h2>
+          <p>Cash on delivery is available nationwide. Charges are applied by delivery zone at checkout.</p>
+        </div>
+        <div>
+          <h2 className="mb-1 font-semibold text-ink">Returns</h2>
+          <p>Request a return from your delivered order in your account; our team reviews each request.</p>
+        </div>
+        <div>
+          <h2 className="mb-1 font-semibold text-ink">Payment</h2>
+          <p>
+            Pay cash when your order arrives. <Badge variant="success">COD</Badge>
+          </p>
+        </div>
+      </section>
+
+      <div className="mt-10">
+        <ReviewSection
+          product={product}
+          reviewOrderItemId={reviewOrderItemId}
+          reviewError={reviewErrorMessage}
+        />
+      </div>
+
+      {related.length > 0 && (
+        <section className="mt-10" aria-label="Related products">
+          <h2 className="mb-3 text-xl font-bold text-ink sm:text-2xl">Related products</h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+            {related.map((item) => (
+              <ProductCard key={item.id} product={item} wishlisted={wishlistedIds.has(item.id)} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

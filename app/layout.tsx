@@ -16,6 +16,7 @@ import { CartLink } from '@/components/store/CartLink';
 import { WishlistLink } from '@/components/store/WishlistLink';
 import { MobileBottomNav } from '@/components/store/MobileBottomNavServer';
 import { AIAdvisorDrawer } from '@/components/AIAdvisorDrawer';
+import { MiniCartDrawer } from '@/components/store/MiniCartDrawer';
 import { clerkConfigured } from '@/lib/clerk-config';
 import { siteUrl } from '@/lib/site';
 
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <StoreFooter />
       <MobileBottomNav />
       <AIAdvisorDrawer />
+      <MiniCartDrawer />
       <Toaster position="bottom-center" richColors closeButton />
     </div>
   );

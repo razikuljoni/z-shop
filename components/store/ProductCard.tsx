@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { Banknote, Star } from 'lucide-react';
-import { formatBdt } from '@/lib/money';
+import { formatPrice } from '@/lib/money';
 import type { CatalogProduct } from '@/lib/catalog';
 import { WishlistToggle } from './WishlistToggle';
 import { CardAddToCart } from './CardAddToCart';
@@ -65,11 +65,11 @@ export function ProductCard({ product, wishlisted = false }: { product: CatalogP
           )}
 
           <div className="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1">
-            <span className="text-base font-bold tabular-nums text-ink sm:text-lg">{formatBdt(product.price)}</span>
+            <span className="text-base font-bold tabular-nums text-ink sm:text-lg">{formatPrice(product.price)}</span>
             {product.compareAtPrice && product.compareAtPrice > product.price && (
               <>
                 <span className="text-xs text-muted line-through tabular-nums">
-                  {formatBdt(product.compareAtPrice)}
+                  {formatPrice(product.compareAtPrice)}
                 </span>
                 <span className="text-xs font-semibold text-danger">-{discount}%</span>
               </>
