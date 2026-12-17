@@ -40,10 +40,14 @@ export function parseCatalogQuery(params: RawSearchParams, options: ParseOptions
   const sort = sortValue && SORTS.includes(sortValue) ? sortValue : 'relevance';
 
   const stockValue = first(params.stock);
+  const offersValue = first(params.offers);
+  const brandValue = (first(params.brand) ?? '').trim().slice(0, 80);
 
   return {
     q,
     category: options.category,
+    brand: brandValue || undefined,
+    offers: offersValue === '1' || offersValue === 'true',
     minPrice,
     maxPrice,
     minRating,
@@ -58,6 +62,8 @@ export function catalogHref(basePath: string, query: CatalogQuery, overrides: Pa
   const next = { ...query, ...overrides };
   const params = new URLSearchParams();
   if (next.q) params.set('q', next.q);
+  if (next.brand) params.set('brand', next.brand);
+  if (next.offers) params.set('offers', '1');
   if (next.minPrice !== undefined) params.set('minPrice', String(next.minPrice / 100));
   if (next.maxPrice !== undefined) params.set('maxPrice', String(next.maxPrice / 100));
   if (next.minRating !== undefined) params.set('rating', String(next.minRating));

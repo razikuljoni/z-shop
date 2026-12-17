@@ -2,9 +2,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Menu, Search, Sparkles, X } from 'lucide-react';
+import { Menu, Sparkles, X } from 'lucide-react';
 import { AccountMenu, type AccountSnapshot } from './AccountMenu';
 import { ThemeToggle } from './ThemeToggle';
+import { SearchBox } from './SearchBox';
 
 export interface HeaderCategory {
   name: string;
@@ -60,27 +61,9 @@ export function HeaderClient({
           <span className="text-marigold">SHOP</span>
         </Link>
 
-        <form action="/search" method="get" role="search" className="hidden min-w-0 flex-1 md:flex">
-          <label htmlFor="site-search" className="sr-only">
-            Search products
-          </label>
-          <div className="flex h-12 w-full items-center overflow-hidden rounded-xl bg-card focus-within:ring-2 focus-within:ring-marigold">
-            <input
-              id="site-search"
-              name="q"
-              type="search"
-              placeholder="Search products, brands, and categories"
-              className="h-full min-w-0 flex-1 bg-transparent px-4 text-sm text-ink placeholder:text-muted focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="flex h-full w-12 items-center justify-center bg-marigold text-ink hover:brightness-95"
-              aria-label="Search"
-            >
-              <Search size={20} aria-hidden="true" />
-            </button>
-          </div>
-        </form>
+        <div className="hidden min-w-0 flex-1 md:block">
+          <SearchBox id="site-search" />
+        </div>
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <Link
@@ -97,27 +80,7 @@ export function HeaderClient({
 
       {/* Mobile second row: search */}
       <div className="container-page pb-3 md:hidden">
-        <form action="/search" method="get" role="search">
-          <label htmlFor="site-search-mobile" className="sr-only">
-            Search products
-          </label>
-          <div className="flex h-11 items-center overflow-hidden rounded-xl bg-card focus-within:ring-2 focus-within:ring-marigold">
-            <input
-              id="site-search-mobile"
-              name="q"
-              type="search"
-              placeholder="Search products"
-              className="h-full min-w-0 flex-1 bg-transparent px-3 text-base text-ink placeholder:text-muted focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="flex h-full w-11 items-center justify-center bg-marigold text-ink"
-              aria-label="Search"
-            >
-              <Search size={18} aria-hidden="true" />
-            </button>
-          </div>
-        </form>
+        <SearchBox id="site-search-mobile" mobile placeholder="Search products" />
       </div>
 
       {/* Category strip */}

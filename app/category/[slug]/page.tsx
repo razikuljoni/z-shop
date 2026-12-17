@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
     title: category.name,
     description:
       category.description ??
-      `Shop ${category.name} at Z Shop. Genuine products, BDT prices, and cash on delivery at launch.`,
+      `Shop ${category.name} at Z Shop. Shop by category with cash on delivery nationwide.`,
     alternates: { canonical: `/category/${category.slug}` },
     openGraph: {
       title: `${category.name} | Z Shop`,
@@ -48,7 +48,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       heading={category.name}
       description={
         category.description ??
-        `Browse ${category.name.toLowerCase()} at Z Shop. Prices in BDT, stock read from the catalog database.`
+        `Browse ${category.name.toLowerCase()} at Z Shop with cash on delivery nationwide.`
       }
       showCategories={false}
       wishlistedIds={wishlistedIds}

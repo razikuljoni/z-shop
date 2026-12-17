@@ -6,6 +6,8 @@ describe('parseCatalogQuery', () => {
     expect(parseCatalogQuery({})).toEqual({
       q: '',
       category: undefined,
+      brand: undefined,
+      offers: false,
       minPrice: undefined,
       maxPrice: undefined,
       minRating: undefined,
@@ -29,6 +31,15 @@ describe('parseCatalogQuery', () => {
     expect(query.minRating).toBeUndefined();
     expect(query.sort).toBe('relevance');
     expect(query.page).toBe(1);
+  });
+
+  it('parses brand and offer filters into the query and URL', () => {
+    const query = parseCatalogQuery({ brand: '  Aura  ', offers: '1' });
+    expect(query.brand).toBe('Aura');
+    expect(query.offers).toBe(true);
+    const href = catalogHref('/search', query);
+    expect(href).toContain('brand=Aura');
+    expect(href).toContain('offers=1');
   });
 
   it('caps the query and keeps a fixed category', () => {
