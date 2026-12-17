@@ -154,3 +154,29 @@ export async function sendEmail(input: { to: string | null | undefined } & Built
     return { sent: false, reason: 'send-failed' };
   }
 }
+
+
+export function buildAdminNewOrderEmail(data: OrderEmailData): BuiltEmail {
+  const lines = orderLines(data);
+  const statusNote = data.paymentNote ?? 'Payment: cash on delivery';
+  return {
+    subject: `New order ${data.orderNumber} — ${formatBdt(data.total)} — ${data.shippingName}`,
+    text: [
+      `New order ${data.orderNumber} from ${data.shippingName}.`,
+      statusNote,
+      ``,
+      lines.text,
+      ``,
+      totalsText(data),
+      ``,
+      `Confirm the order from the admin dashboard: ${process.env.NEXT_PUBLIC_APP_URL ?? ''}/admin`,
+    ].join('\n'),
+    html: `<div style="font-family:sans-serif;max-width:560px;margin:0 auto">
+      <h1 style="font-size:20px">New order ${escapeHtml(data.orderNumber)}</h1>
+      <p><strong>${escapeHtml(data.shippingName)}</strong> — ${escapeHtml(statusNote)}</p>
+      <table style="width:100%;border-collapse:collapse;font-size:14px">${lines.html}</table>
+      <p style="font-size:14px;white-space:pre-line">${escapeHtml(totalsText(data))}</p>
+      <p style="font-size:14px"><a href="${escapeHtml((process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, ''))}/admin">Open admin dashboard</a></p>
+    </div>`,
+  };
+}

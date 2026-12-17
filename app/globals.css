@@ -1,3 +1,126 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter', 'Hind Siliguri', ui-sans-serif, system-ui, sans-serif;
+  --font-bangla: 'Hind Siliguri', 'Inter', ui-sans-serif, sans-serif;
+
+  --color-primary: #0b5e57;
+  --color-primary-hover: #084c46;
+  --color-primary-soft: #e3f0ed;
+  --color-berry: #9e2a4a;
+  --color-berry-hover: #84223e;
+  --color-marigold: #f5b841;
+  --color-header: #0e2e2a;
+  --color-page: #f6f7f5;
+  --color-card: #ffffff;
+  --color-surface-muted: #eef1ef;
+  --color-ink: #17201d;
+  --color-body: #34413c;
+  --color-muted: #5b6b64;
+  --color-line: #dde3df;
+  --color-line-strong: #8a9790;
+  --color-success: #16703c;
+  --color-success-soft: #e6f4ea;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fff3d6;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-info: #175cd3;
+  --color-info-soft: #eaf1fe;
+
+  --shadow-soft: 0 1px 2px rgba(23, 32, 29, 0.06), 0 2px 6px rgba(23, 32, 29, 0.05);
+  --shadow-lift: 0 4px 14px rgba(23, 32, 29, 0.1);
+}
+
+/* Dark mode keeps the same semantic roles with readable contrast. */
+.dark {
+  --color-page: #0b1513;
+  --color-card: #12201c;
+  --color-surface-muted: #182824;
+  --color-ink: #eef2f0;
+  --color-body: #c5d0cb;
+  --color-muted: #94a59e;
+  --color-line: #24332e;
+  --color-line-strong: #53665f;
+  --color-primary-soft: #10332e;
+  --color-success-soft: #10301e;
+  --color-warning-soft: #33290f;
+  --color-danger-soft: #361713;
+  --color-info-soft: #13233f;
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-lift: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 7rem;
+  }
+
+  body {
+    background-color: var(--color-page);
+    color: var(--color-body);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--color-ink);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-primary-soft);
+    color: var(--color-ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility container-page {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+@media (min-width: 640px) {
+  .container-page {
+    padding-inline: 1.5rem;
+  }
+}
+
+@utility container-checkout {
+  width: 100%;
+  max-width: 1100px;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+@utility container-help {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}

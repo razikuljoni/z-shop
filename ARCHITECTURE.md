@@ -17,7 +17,7 @@ Browser
 
 Server
   middleware.ts                     ← clerkMiddleware (pass-through without keys)
-  lib/auth.ts                       ← getCurrentUser / requireAccountUser / requireAdmin
+  lib/auth.ts                       ← getCurrentUser / requireAccountUser / requirePermission
   app/account/*, app/admin/*        ← Clerk-guarded pages and server actions
   app/cart/actions.ts               ← cart server actions
   app/api/gemini/advisor/route.ts   ← optional Gemini call with simulated fallback
@@ -33,7 +33,7 @@ Server
 
 1. `middleware.ts` runs `clerkMiddleware()` when both Clerk keys exist, otherwise a pass-through so the public catalog still builds and runs without secrets.
 2. `lib/auth.ts` `getCurrentUser()` reads the Clerk session (`auth()` + `currentUser()`), derives `role` from `publicMetadata.role` (`lib/roles.ts`: only the literal `admin` counts), and upserts the `User` row by `clerkId`. The result is wrapped in React `cache` so a layout and page share one lookup per request.
-3. `requireAccountUser()` redirects signed-out visitors to `/sign-in`; `requireAdmin()` throws before any mutation runs. `/admin` returns 404 for signed-in non-admins instead of revealing the route.
+3. `requireAccountUser()` redirects signed-out visitors to `/sign-in`; `requirePermission()` throws before any mutation runs. `/admin` returns 404 for signed-in non-admins instead of revealing the route.
 4. `/sign-in` and `/sign-up` render Clerk's components; when keys are missing they show a configuration message rather than crashing.
 5. Changing a role in Clerk takes effect on the next request — no re-login and no client-supplied role.
 
@@ -60,7 +60,7 @@ Server
 1. `/admin` is admin-role only (others 404) and lists recent orders plus products in one page.
 2. `lib/order-lifecycle.ts` is the pure transition table: `PENDING_CONFIRMATION → CONFIRMED → SHIPPED → DELIVERED`, `CANCELLED` only pre-shipment, terminal states have no exits. COD delivery sets `paymentStatus = PAID`.
 3. `lib/admin-orders.ts#transitionOrder` runs in a transaction and guards the update with the expected current status, so the same move cannot apply twice. Cancellation restores variant stock and releases the coupon use exactly once.
-4. `app/admin/actions.ts#setOrderStatus` calls `requireAdmin()` first, then the library; failures redirect to `/admin?error=…`.
+4. `app/admin/orders/actions.ts#setOrderStatusAction` calls `requirePermission()` first, then the library; failures redirect to `/admin?error=…`.
 5. `scripts/order-lifecycle-check.ts` (`pnpm check:orders`) exercises the matrix against `DATABASE_URL`.
 
 ## Catalog read path
@@ -122,7 +122,7 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 1. `lib/review-input.ts` holds the pure input rules (rating 1-5 integer, title <= 120, body 3-2000 chars trimmed).
 2. `lib/reviews.ts#createReview` re-verifies eligibility server-side: the order item must belong to the caller, its order must be `DELIVERED`, and it must not already have a review (schema `orderItemId @unique` backstops races).
 3. `findReviewableItemId` powers the product-page form; `/account/orders` links delivered unreviewed items to it. Submission goes through `app/reviews/actions.ts` (`requireAccountUser`) and redirects back to `/products/[slug]#reviews`.
-4. Catalog aggregates already counted only `isVisible` reviews, so new reviews flow into ratings/distribution with no query changes. Admins hide/unhide via `setReviewVisible` from `/admin` (`requireAdmin` in the action).
+4. Catalog aggregates already counted only `isVisible` reviews, so new reviews flow into ratings/distribution with no query changes. Admins hide/unhide via `setReviewVisible` from `/admin` (`requirePermission` in the action).
 5. `scripts/review-check.ts` (`pnpm check:reviews`) exercises eligibility/duplicates/moderation against `DATABASE_URL`.
 
 ## Admin catalog
@@ -130,7 +130,7 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 1. `/admin/products/new` and `/admin/products/[id]/edit` are admin-only (others 404) and share `components/admin/ProductForm.tsx`; prices are entered in taka and converted to paisa in `app/admin/products/actions.ts` via `lib/admin-product-input.ts`.
 2. `lib/admin-products.ts` owns writes: slug generated from title at create (stable across renames), SKU uniqueness enforced, variant add/edit/delete scoped by product. Deleting a variant cascades cart lines; order snapshots survive via FK set-null.
 3. Coupons live in `lib/admin-coupons.ts` (create with percent/fixed validation, activate/deactivate, delete with snapshot-safe FK).
-4. Every action calls `requireAdmin()` before any write; failures redirect back with `?error=`.
+4. Every action calls `requirePermission()` before any write; failures redirect back with `?error=`.
 5. `scripts/admin-catalog-check.ts` (`pnpm check:admin`) exercises the libraries against `DATABASE_URL`.
 
 ## Wishlist
@@ -146,7 +146,7 @@ Every route exports metadata with a canonical URL and Open Graph data; the produ
 1. `ReturnRequest` (migration `20261212164443_add_returns`): whole-order returns with `PENDING | APPROVED | REJECTED`. Note that migration was hand-trimmed: Prisma's generated diff wanted to `DROP DEFAULT`/indexes on the generated `searchVector` column (drift), and the custom enum creation is duplicate-safe.
 2. `lib/returns.ts#requestReturn` requires the caller's own `DELIVERED` order, a reason (`lib/return-input.ts`, 3-500 chars), and no other pending request. Customers act from `/account/orders`.
 3. `approveReturn` runs one transaction guarded on request `PENDING` + order `DELIVERED`: order -> `RETURNED`, stock restored, coupon use released, COD `PAID` -> `REFUNDED`. `rejectReturn` leaves the order untouched and allows a fresh request.
-4. Admins approve/reject from `/admin` (`requireAdmin` first); the normal forward-only transition table still has no exits from `DELIVERED`.
+4. Admins approve/reject from `/admin` (`requirePermission` first); the normal forward-only transition table still has no exits from `DELIVERED`.
 5. `scripts/return-check.ts` (`pnpm check:returns`) exercises the whole loop against `DATABASE_URL`.
 
 ## Email notifications

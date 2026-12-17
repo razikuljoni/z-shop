@@ -1,69 +1,101 @@
 import Link from 'next/link';
+import { Banknote, Facebook } from 'lucide-react';
 
-const CATEGORY_LINKS = [
-  { label: 'Audio & Headphones', slug: 'audio-and-headphones' },
-  { label: 'Computers & Tech', slug: 'computers-and-tech' },
-  { label: 'Electronics', slug: 'electronics' },
-  { label: 'Gaming & VR', slug: 'gaming-and-vr' },
-  { label: 'Home & Kitchen', slug: 'home-and-kitchen' },
+const SHOP_LINKS = [
+  { label: 'All products', href: '/search' },
+  { label: 'Offers', href: '/search?offers=1' },
+  { label: 'New arrivals', href: '/search?sort=newest' },
+  { label: 'Categories', href: '/search' },
+];
+
+const HELP_LINKS = [
+  { label: 'Help centre', href: '/help' },
+  { label: 'Track your order', href: '/track' },
+  { label: 'Shipping & delivery', href: '/shipping' },
+  { label: 'Returns & refunds', href: '/returns-policy' },
+  { label: 'FAQ', href: '/faq' },
+];
+
+const COMPANY_LINKS = [
+  { label: 'About Z Shop', href: '/about' },
+  { label: 'Contact us', href: '/contact' },
+  { label: 'Terms of service', href: '/terms' },
+  { label: 'Privacy policy', href: '/privacy' },
+  { label: 'Payment methods', href: '/payments' },
 ];
 
 export function StoreFooter() {
   return (
-    <footer className="w-full bg-[#232f3e] text-white border-t border-slate-700 mt-12 select-none">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-10 grid grid-cols-2 md:grid-cols-4 gap-8 text-xs">
-        <div className="space-y-2.5">
-          <h4 className="font-bold text-sm text-white">Shop</h4>
-          <ul className="space-y-1.5 text-gray-300">
-            <li>
-              <Link href="/search" className="hover:underline">
-                All products
-              </Link>
-            </li>
-            {CATEGORY_LINKS.map((category) => (
-              <li key={category.slug}>
-                <Link href={`/category/${category.slug}`} className="hover:underline">
-                  {category.label}
+    <footer className="mt-12 border-t border-line bg-card text-sm">
+      <div className="container-page grid grid-cols-2 gap-8 py-10 md:grid-cols-4">
+        <div>
+          <h2 className="mb-3 text-sm font-semibold text-ink">Shop</h2>
+          <ul className="space-y-2 text-muted">
+            {SHOP_LINKS.map((link) => (
+              <li key={link.label}>
+                <Link href={link.href} className="hover:text-primary hover:underline">
+                  {link.label}
                 </Link>
               </li>
             ))}
           </ul>
         </div>
-
-        <div className="space-y-2.5">
-          <h4 className="font-bold text-sm text-white">Orders</h4>
-          <ul className="space-y-1.5 text-gray-300">
-            <li>Cash on delivery at launch</li>
-            <li>Delivery inside and outside Dhaka</li>
-            <li>Returns accepted after delivery</li>
-            <li>Order lookup by order ID and phone</li>
+        <div>
+          <h2 className="mb-3 text-sm font-semibold text-ink">Help</h2>
+          <ul className="space-y-2 text-muted">
+            {HELP_LINKS.map((link) => (
+              <li key={link.label}>
+                <Link href={link.href} className="hover:text-primary hover:underline">
+                  {link.label}
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
-
-        <div className="space-y-2.5">
-          <h4 className="font-bold text-sm text-white">About</h4>
-          <ul className="space-y-1.5 text-gray-300">
-            <li>One seller, one catalog</li>
-            <li>Prices in BDT (৳)</li>
-            <li>Reviews from verified purchases only</li>
+        <div>
+          <h2 className="mb-3 text-sm font-semibold text-ink">Company</h2>
+          <ul className="space-y-2 text-muted">
+            {COMPANY_LINKS.map((link) => (
+              <li key={link.label}>
+                <Link href={link.href} className="hover:text-primary hover:underline">
+                  {link.label}
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
-
-        <div className="space-y-2.5">
-          <h4 className="font-bold text-sm text-white">Help</h4>
-          <ul className="space-y-1.5 text-gray-300">
-            <li>Use the search bar to find products</li>
-            <li>Ask Z-Genie for product guidance</li>
-            <li>Account and checkout arrive in later phases</li>
+        <div>
+          <h2 className="mb-3 text-sm font-semibold text-ink">Contact</h2>
+          <ul className="space-y-2 text-muted">
+            <li>
+              <Link href="/contact" className="hover:text-primary hover:underline">
+                Message us
+              </Link>
+            </li>
+            <li>
+              <Link href="/track" className="hover:text-primary hover:underline">
+                Order lookup by order ID + phone
+              </Link>
+            </li>
+            <li className="flex items-center gap-2 pt-1 text-body">
+              <Banknote size={16} className="text-primary" aria-hidden="true" />
+              Cash on delivery
+            </li>
           </ul>
+          <div className="mt-4">
+            <p className="mb-1.5 text-xs font-medium text-muted">Payment method</p>
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted px-2.5 py-1.5 text-xs font-semibold text-ink">
+              <Banknote size={14} aria-hidden="true" /> Cash on delivery
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="border-t border-slate-700 py-6 bg-[#131921]">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-300">
-          <Link href="/" className="flex items-center gap-1.5 font-black text-xl" aria-label="Z Shop home">
-            <span className="text-white">Z</span>
-            <span className="text-amber-400">SHOP</span>
+      <div className="border-t border-line">
+        <div className="container-page flex flex-col items-center justify-between gap-4 py-6 text-xs text-muted sm:flex-row">
+          <Link href="/" className="flex items-center gap-1 text-xl font-black">
+            <span className="text-ink">Z</span>
+            <span className="text-primary">SHOP</span>
           </Link>
           <div className="flex items-center gap-3">
             <span>Bangladesh</span>
@@ -73,8 +105,14 @@ export function StoreFooter() {
         </div>
       </div>
 
-      <div className="bg-[#0f141b] py-4 text-center text-[11px] text-gray-400 border-t border-slate-800">
-        © {new Date().getFullYear()} Z Shop. Demo data is labelled as such; no invented reviews or sales figures.
+      <div className="border-t border-line bg-surface-muted py-4">
+        <div className="container-page flex flex-col items-center justify-between gap-2 text-[11px] text-muted sm:flex-row">
+          <p>© {new Date().getFullYear()} Z Shop. All rights reserved.</p>
+          <p className="flex items-center gap-1.5">
+            <Facebook size={12} aria-hidden="true" />
+            Built with Next.js, Prisma, and Clerk. Icons by Lucide (ISC). UI patterns from shadcn/ui and Sonner (MIT).
+          </p>
+        </div>
       </div>
     </footer>
   );

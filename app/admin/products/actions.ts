@@ -2,11 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { requireAdmin } from '@/lib/auth';
-import { createProduct, deleteVariant, updateProduct, upsertVariant, type ProductInput, type VariantInput } from '@/lib/admin-products';
-import { createCoupon, deleteCoupon, setCouponActive, type CouponInput } from '@/lib/admin-coupons';
-import { cleanCode, parseList, parseNonNegativeInt, parsePercent, parseTakaToPaisa } from '@/lib/admin-product-input';
-import type { DiscountType, ProductStatus } from '../../../prisma/generated/client';
+import { requirePermission } from '@/lib/auth';
+import { archiveProduct, createProduct, deleteVariant, updateProduct, upsertVariant, type ProductInput, type VariantInput } from '@/lib/admin-products';
+import { parseList, parseNonNegativeInt, parseTakaToPaisa } from '@/lib/admin-product-input';
+import { writeAudit } from '@/lib/audit';
+import type { ProductStatus } from '../../../prisma/generated/client';
 
 function text(formData: FormData, key: string, max = 5000): string {
   const raw = formData.get(key);
@@ -52,121 +52,70 @@ function failTo(path: string, reason: string): never {
 }
 
 export async function createProductAction(formData: FormData) {
-  await requireAdmin();
+  const user = await requirePermission('products:manage');
   const product = productInput(formData);
   const variant = variantInput(formData);
   if (!product || !variant) failTo('/admin/products/new', 'invalid-input');
 
   const result = await createProduct(product, variant);
   if (!result.ok) failTo('/admin/products/new', result.reason);
-
+  await writeAudit(user, 'product.create', 'Product', result.value.id, { title: product.title });
   revalidatePath('/', 'layout');
-  revalidatePath('/admin');
-  redirect('/admin');
+  redirect('/admin/products');
 }
 
 export async function updateProductAction(formData: FormData) {
-  await requireAdmin();
+  const user = await requirePermission('products:manage');
   const id = text(formData, 'productId', 64);
-  if (!id) failTo('/admin', 'not-found');
+  if (!id) failTo('/admin/products', 'not-found');
   const product = productInput(formData);
   if (!product) failTo(`/admin/products/${id}/edit`, 'invalid-input');
 
   const result = await updateProduct(id, product);
   if (!result.ok) failTo(`/admin/products/${id}/edit`, result.reason);
-
+  await writeAudit(user, 'product.update', 'Product', id, { title: product.title });
   revalidatePath('/', 'layout');
-  revalidatePath('/admin');
-  redirect('/admin');
+  redirect('/admin/products');
 }
 
 export async function saveVariantAction(formData: FormData) {
-  await requireAdmin();
+  const user = await requirePermission('products:manage');
   const productId = text(formData, 'productId', 64);
   const variantId = text(formData, 'variantId', 64) || undefined;
   const variant = variantInput(formData);
-  if (!productId || !variant) failTo('/admin', 'invalid-input');
+  if (!productId || !variant) failTo('/admin/products', 'invalid-input');
 
   const result = await upsertVariant(productId, variant, variantId);
   if (!result.ok) failTo(`/admin/products/${productId}/edit`, result.reason);
-
-  revalidatePath('/admin');
+  await writeAudit(user, variantId ? 'variant.update' : 'variant.create', 'Product', productId, {
+    variantId: result.value.id,
+    sku: variant.sku,
+  });
+  revalidatePath('/', 'layout');
   redirect(`/admin/products/${productId}/edit`);
 }
 
 export async function deleteVariantAction(formData: FormData) {
-  await requireAdmin();
+  const user = await requirePermission('products:manage');
   const productId = text(formData, 'productId', 64);
   const variantId = text(formData, 'variantId', 64);
-  if (!productId || !variantId) failTo('/admin', 'not-found');
+  if (!productId || !variantId) failTo('/admin/products', 'not-found');
 
   const result = await deleteVariant(productId, variantId);
   if (!result.ok) failTo(`/admin/products/${productId}/edit`, result.reason);
-
-  revalidatePath('/admin');
+  await writeAudit(user, 'variant.delete', 'Product', productId, { variantId });
+  revalidatePath('/', 'layout');
   redirect(`/admin/products/${productId}/edit`);
 }
 
-function couponInput(formData: FormData): CouponInput | null {
-  const discountTypeRaw = text(formData, 'discountType', 20);
-  if (discountTypeRaw !== 'PERCENT' && discountTypeRaw !== 'FIXED') return null;
-  const discountType: DiscountType = discountTypeRaw;
-
-  const value =
-    discountType === 'PERCENT' ? parsePercent(text(formData, 'value', 30)) : parseTakaToPaisa(text(formData, 'value', 30));
-  const minSubtotal = parseTakaToPaisa(text(formData, 'minSubtotal', 30)) ?? 0;
-  const maxUsesRaw = text(formData, 'maxUses', 20);
-  const maxUses = maxUsesRaw ? parseNonNegativeInt(maxUsesRaw) : null;
-  if (value === null || (maxUsesRaw && maxUses === null)) return null;
-
-  const expiresRaw = text(formData, 'expiresAt', 30);
-  const expiresAt = expiresRaw ? new Date(expiresRaw) : null;
-  if (expiresRaw && (expiresAt === null || Number.isNaN(expiresAt.getTime()))) return null;
-
-  return {
-    code: cleanCode(text(formData, 'code', 40)),
-    description: text(formData, 'description', 200) || null,
-    discountType,
-    value,
-    minSubtotal,
-    maxUses,
-    expiresAt,
-  };
-}
-
-export async function createCouponAction(formData: FormData) {
-  await requireAdmin();
-  const input = couponInput(formData);
-  if (!input) failTo('/admin', 'invalid-input');
-
-  const result = await createCoupon(input);
-  if (!result.ok) failTo('/admin', result.reason === 'sku-taken' ? 'coupon-code-taken' : result.reason);
-
-  revalidatePath('/admin');
-  redirect('/admin');
-}
-
-export async function toggleCouponAction(formData: FormData) {
-  await requireAdmin();
-  const id = text(formData, 'couponId', 64);
-  const isActive = text(formData, 'isActive', 10) === 'true';
-  if (!id) failTo('/admin', 'not-found');
-
-  const result = await setCouponActive(id, isActive);
-  if (!result.ok) failTo('/admin', result.reason);
-
-  revalidatePath('/admin');
-  redirect('/admin');
-}
-
-export async function deleteCouponAction(formData: FormData) {
-  await requireAdmin();
-  const id = text(formData, 'couponId', 64);
-  if (!id) failTo('/admin', 'not-found');
-
-  const result = await deleteCoupon(id);
-  if (!result.ok) failTo('/admin', result.reason);
-
-  revalidatePath('/admin');
-  redirect('/admin');
+export async function archiveProductAction(formData: FormData) {
+  const user = await requirePermission('products:manage');
+  const productId = text(formData, 'productId', 64);
+  const archive = text(formData, 'archive', 10) !== 'false';
+  if (!productId) failTo('/admin/products', 'not-found');
+  const result = await archiveProduct(productId, archive);
+  if (!result.ok) failTo('/admin/products', result.reason);
+  await writeAudit(user, archive ? 'product.archive' : 'product.restore', 'Product', productId);
+  revalidatePath('/', 'layout');
+  redirect('/admin/products');
 }

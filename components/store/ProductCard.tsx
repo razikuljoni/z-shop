@@ -1,9 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { Star } from 'lucide-react';
-import { formatBdt } from '@/lib/money';
+import { Banknote, Star } from 'lucide-react';
+import { formatPrice } from '@/lib/money';
 import type { CatalogProduct } from '@/lib/catalog';
 import { WishlistToggle } from './WishlistToggle';
+import { CardAddToCart } from './CardAddToCart';
 
 export function ProductCard({ product, wishlisted = false }: { product: CatalogProduct; wishlisted?: boolean }) {
   const discount =
@@ -12,68 +13,84 @@ export function ProductCard({ product, wishlisted = false }: { product: CatalogP
       : 0;
 
   return (
-    <div className="relative group bg-white dark:bg-slate-900 rounded-xl shadow-sm hover:shadow-xl border border-gray-200 dark:border-slate-800 overflow-hidden flex flex-col hover:-translate-y-0.5 transition-all">
-    <Link
-      href={`/products/${product.slug}`}
-      className="flex flex-col flex-1"
-    >
-      <div className="relative aspect-square bg-gray-50 dark:bg-slate-800 overflow-hidden">
-        {product.image ? (
-          <Image
-            src={product.image}
-            alt={product.title}
-            fill
-            sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 25vw"
-            className="object-contain p-4 group-hover:scale-105 transition-transform duration-300"
-          />
-        ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-4xl font-black text-gray-300 dark:text-slate-600">
-            {product.title.charAt(0)}
-          </div>
-        )}
-        {discount >= 5 && (
-          <span className="absolute top-2 left-2 bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded">
-            {discount}% OFF
-          </span>
-        )}
-        {!product.inStock && (
-          <span className="absolute inset-x-0 bottom-0 bg-gray-900/80 text-white text-[11px] font-bold text-center py-1">
-            Out of stock
-          </span>
-        )}
+    <article className="group relative flex flex-col overflow-hidden rounded-xl border border-line bg-card shadow-soft transition-shadow hover:shadow-lift">
+      <div className="absolute right-2 top-2 z-20">
+        <WishlistToggle productId={product.id} wishlisted={wishlisted} />
       </div>
 
-      <div className="p-3 flex flex-col gap-1 flex-1">
-        <span className="text-[10px] font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400 truncate">
-          {product.brand ?? product.categoryName}
-        </span>
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 line-clamp-2 leading-snug group-hover:text-amber-600 dark:group-hover:text-amber-400">
-          {product.title}
-        </h3>
-
-        <div className="flex items-center gap-1 text-xs min-h-[18px]">
-          {product.reviewCount > 0 ? (
-            <>
-              <Star size={13} className="fill-amber-400 text-amber-400" />
-              <span className="font-bold text-gray-700 dark:text-gray-300">{product.rating.toFixed(1)}</span>
-              <span className="text-gray-500 dark:text-gray-400">({product.reviewCount})</span>
-            </>
+      <Link href={`/products/${product.slug}`} className="flex flex-1 flex-col focus-visible:outline-none">
+        <div className="relative aspect-square overflow-hidden bg-surface-muted">
+          {product.image ? (
+            <Image
+              src={product.image}
+              alt={product.title}
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              className={`object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+                product.inStock ? '' : 'opacity-60 grayscale'
+              }`}
+            />
           ) : (
-            <span className="text-gray-400 dark:text-gray-500">No reviews yet</span>
+            <div className="absolute inset-0 flex items-center justify-center text-4xl font-bold text-line-strong">
+              {product.title.charAt(0)}
+            </div>
+          )}
+
+          {discount > 0 && product.inStock && (
+            <span className="absolute left-2 top-2 rounded-full bg-danger px-2 py-0.5 text-[11px] font-semibold text-white">
+              -{discount}%
+            </span>
+          )}
+          {!product.inStock && (
+            <span className="absolute bottom-2 left-2 rounded-full bg-ink px-2.5 py-1 text-[11px] font-semibold text-white">
+              Out of stock
+            </span>
           )}
         </div>
 
-        <div className="mt-auto pt-1 flex items-baseline gap-2 flex-wrap">
-          <span className="text-base font-black text-gray-900 dark:text-white">{formatBdt(product.price)}</span>
-          {product.compareAtPrice && product.compareAtPrice > product.price && (
-            <span className="text-xs text-gray-400 line-through">{formatBdt(product.compareAtPrice)}</span>
+        <div className="flex flex-1 flex-col gap-1.5 p-3">
+          <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-muted">
+            {product.brand ?? product.categoryName}
+          </p>
+          <h3 className="line-clamp-2 min-h-[2.6em] text-sm font-semibold leading-snug text-ink group-hover:text-primary">
+            {product.title}
+          </h3>
+
+          {product.reviewCount > 0 && (
+            <div className="flex items-center gap-1 text-xs text-muted">
+              <Star size={13} className="fill-marigold text-marigold" aria-hidden="true" />
+              <span className="font-semibold text-body">{product.rating.toFixed(1)}</span>
+              <span>({product.reviewCount})</span>
+            </div>
+          )}
+
+          <div className="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1">
+            <span className="text-base font-bold tabular-nums text-ink sm:text-lg">{formatPrice(product.price)}</span>
+            {product.compareAtPrice && product.compareAtPrice > product.price && (
+              <>
+                <span className="text-xs text-muted line-through tabular-nums">
+                  {formatPrice(product.compareAtPrice)}
+                </span>
+                <span className="text-xs font-semibold text-danger">-{discount}%</span>
+              </>
+            )}
+          </div>
+
+          {product.inStock && (
+            <p className="flex items-center gap-1 text-[11px] text-muted">
+              <Banknote size={13} className="text-success" aria-hidden="true" /> Cash on delivery
+            </p>
           )}
         </div>
+      </Link>
+
+      <div className="p-3 pt-0">
+        <CardAddToCart
+          variantId={product.defaultVariantId ?? null}
+          productTitle={product.title}
+          inStock={product.inStock}
+        />
       </div>
-    </Link>
-    <span className="absolute top-2 right-2 z-10">
-      <WishlistToggle productId={product.id} wishlisted={wishlisted} />
-    </span>
-    </div>
+    </article>
   );
 }

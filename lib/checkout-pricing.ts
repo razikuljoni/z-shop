@@ -10,8 +10,8 @@ export const DELIVERY_CHARGE_PAISA: Record<DeliveryZone, number> = {
   OUTSIDE_DHAKA: toPaisa(120),
 };
 
-export function deliveryCharge(zone: DeliveryZone): number {
-  return DELIVERY_CHARGE_PAISA[zone];
+export function deliveryCharge(zone: DeliveryZone, fees: Record<DeliveryZone, number> = DELIVERY_CHARGE_PAISA): number {
+  return fees[zone];
 }
 
 export interface CouponLike {
@@ -53,9 +53,14 @@ export interface OrderTotals {
   total: number;
 }
 
-export function orderTotals(subtotalPaisa: number, discountPaisa: number, zone: DeliveryZone): OrderTotals {
+export function orderTotals(
+  subtotalPaisa: number,
+  discountPaisa: number,
+  zone: DeliveryZone,
+  fees: Record<DeliveryZone, number> = DELIVERY_CHARGE_PAISA,
+): OrderTotals {
   const subtotal = assertPaisa(subtotalPaisa);
   const discount = Math.min(assertPaisa(discountPaisa), subtotal);
-  const delivery = deliveryCharge(zone);
+  const delivery = deliveryCharge(zone, fees);
   return { subtotal, discount, deliveryCharge: delivery, total: subtotal - discount + delivery };
 }

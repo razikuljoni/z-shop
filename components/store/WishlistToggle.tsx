@@ -1,10 +1,11 @@
+'use client';
+
 import { Heart } from 'lucide-react';
 import { toggleWishlistAction } from '@/app/wishlist/actions';
 
 /**
- * Wishlist toggle form (server-rendered). Icon-only for cards (absolute
- * overlay), labelled for the product page. Signed-out submits go to sign-in
- * via the action and return here afterwards.
+ * Wishlist toggle form (server-rendered). Signed-out submits are handled by the
+ * action which redirects to sign-in and back; the heart is a 44px hit target.
  */
 export function WishlistToggle({
   productId,
@@ -16,28 +17,37 @@ export function WishlistToggle({
   variant?: 'icon' | 'labeled';
 }) {
   const label = wishlisted ? 'Remove from wishlist' : 'Add to wishlist';
+  if (variant === 'labeled') {
+    return (
+      <form action={toggleWishlistAction}>
+        <input type="hidden" name="productId" value={productId} />
+        <button
+          type="submit"
+          aria-label={label}
+          className="inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong bg-card px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
+        >
+          <Heart size={17} className={wishlisted ? 'fill-danger text-danger' : 'text-body'} aria-hidden="true" />
+          {label}
+        </button>
+      </form>
+    );
+  }
+
   return (
     <form action={toggleWishlistAction}>
       <input type="hidden" name="productId" value={productId} />
-      {variant === 'icon' ? (
-        <button
-          type="submit"
-          aria-label={label}
-          title={label}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow-sm border border-gray-200 hover:border-amber-400 dark:bg-slate-800/90 dark:border-slate-700"
-        >
-          <Heart size={16} className={wishlisted ? 'fill-red-500 text-red-500' : 'text-gray-500 dark:text-gray-300'} />
-        </button>
-      ) : (
-        <button
-          type="submit"
-          aria-label={label}
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-300 dark:border-slate-700 px-3 py-1.5 text-sm font-semibold hover:border-amber-400"
-        >
-          <Heart size={16} className={wishlisted ? 'fill-red-500 text-red-500' : 'text-gray-500 dark:text-gray-300'} />
-          {label}
-        </button>
-      )}
+      <button
+        type="submit"
+        aria-label={label}
+        title={label}
+        className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-card/95 shadow-soft transition-colors hover:border-line-strong"
+      >
+        <Heart
+          size={19}
+          className={wishlisted ? 'fill-danger text-danger' : 'text-body'}
+          aria-hidden="true"
+        />
+      </button>
     </form>
   );
 }

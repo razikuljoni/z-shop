@@ -1,26 +1,26 @@
 import Link from 'next/link';
 import { ShoppingCart } from 'lucide-react';
-import { getCurrentUser } from '@/lib/auth';
-import { countCartItems } from '@/lib/cart';
+import { countCurrentCartItems } from '@/lib/cart-session';
 
 /** Server-rendered so the badge always reflects the database cart. */
 export async function CartLink() {
-  const user = await getCurrentUser();
-  const count = user ? await countCartItems(user.id) : 0;
+  const count = await countCurrentCartItems();
 
   return (
     <Link
       href="/cart"
-      className="flex items-center gap-1 px-2 py-1.5 rounded border border-transparent hover:border-amber-400 transition-colors"
+      className="flex h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-white hover:bg-white/10"
       aria-label={count === 1 ? 'Cart, 1 item' : `Cart, ${count} items`}
     >
       <span className="relative">
-        <ShoppingCart size={23} className="text-white" />
-        <span className="absolute -top-1.5 -right-2 bg-amber-400 text-slate-950 font-black text-xs px-1.5 rounded-full min-w-[18px] text-center">
-          {count}
-        </span>
+        <ShoppingCart size={21} aria-hidden="true" />
+        {count > 0 && (
+          <span className="absolute -right-2 -top-1.5 flex min-w-[18px] items-center justify-center rounded-full bg-marigold px-1 text-[11px] font-semibold leading-4 text-ink">
+            {count}
+          </span>
+        )}
       </span>
-      <span className="hidden sm:inline font-bold text-sm text-white">Cart</span>
+      <span className="hidden xl:inline">Cart</span>
     </Link>
   );
 }

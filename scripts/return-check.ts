@@ -62,7 +62,9 @@ async function main() {
     check('pending order cannot be returned');
 
     await transitionOrder(orderId, 'CONFIRMED');
+    await transitionOrder(orderId, 'PACKED');
     await transitionOrder(orderId, 'SHIPPED');
+    await transitionOrder(orderId, 'OUT_FOR_DELIVERY');
     await transitionOrder(orderId, 'DELIVERED');
     check('order delivered (COD PAID)');
 

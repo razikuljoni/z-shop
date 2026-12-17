@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+test.describe.configure({ timeout: 90_000 });
+
 test('advisor responds from the live catalog', async ({ request }) => {
   const response = await request.post('/api/gemini/advisor', {
     data: { action: 'general_advisor', query: 'headphones' },

@@ -7,22 +7,29 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+const clerkAppearance = {
+  variables: { colorPrimary: '#0b5e57', borderRadius: '0.75rem' },
+};
+
 export default function SignUpPage() {
   if (!clerkConfigured()) {
     return (
-      <div className="mx-auto max-w-md px-4 py-16 text-center">
-        <h1 className="text-xl font-bold">Authentication is not configured</h1>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          Add <code>NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY</code> and <code>CLERK_SECRET_KEY</code> to{' '}
-          <code>.env.local</code>, then restart the dev server.
+      <div className="container-help py-16 text-center">
+        <h1 className="text-2xl font-bold text-ink">Registration is unavailable</h1>
+        <p className="mt-2 text-sm text-muted">
+          Authentication is not configured for this environment yet. You can still browse the catalog.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="flex justify-center px-4 py-12">
-      <SignUp fallbackRedirectUrl="/account" signInFallbackRedirectUrl="/account" />
+    <div className="flex justify-center bg-page px-4 py-12">
+      <SignUp
+        fallbackRedirectUrl="/account"
+        signInFallbackRedirectUrl="/account"
+        appearance={clerkAppearance}
+      />
     </div>
   );
 }

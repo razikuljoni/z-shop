@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertPaisa,
   formatBdt,
+  formatPrice,
   lineTotal,
   percentOf,
   sumPaisa,
@@ -24,6 +25,8 @@ describe('money helpers', () => {
     expect(formatBdt(0)).toBe('৳0.00');
     expect(formatBdt(5)).toBe('৳0.05');
     expect(formatBdt(123456)).toBe('৳1,234.56');
+    expect(formatPrice(125000)).toBe('৳1,250');
+    expect(formatPrice(123456)).toBe('৳1,234.56');
   });
 
   it('rounds percentages half-up to whole paisa', () => {

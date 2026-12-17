@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cartSubtotal, clampQuantity, unitPrice } from '@/lib/cart-pricing';
+import { cartSubtotal, clampQuantity, combinedQuantity, unitPrice } from '@/lib/cart-pricing';
 
 describe('unitPrice', () => {
   it('adds the variant delta to the base price in integer paisa', () => {
@@ -48,5 +48,12 @@ describe('cartSubtotal', () => {
 
   it('is zero for an empty cart', () => {
     expect(cartSubtotal([])).toBe(0);
+  });
+
+  it('sums quantities on merge and caps at stock and the line limit', () => {
+    expect(combinedQuantity(2, 3, 10)).toBe(5);
+    expect(combinedQuantity(8, 5, 20)).toBe(10);
+    expect(combinedQuantity(3, 4, 6)).toBe(6);
+    expect(combinedQuantity(0, 4, 0)).toBe(0);
   });
 });

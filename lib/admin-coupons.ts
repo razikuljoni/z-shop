@@ -35,6 +35,28 @@ export async function createCoupon(input: CouponInput): Promise<AdminResult<{ id
   return { ok: true, value: coupon };
 }
 
+/** Update coupon rules while keeping code unique. Past orders keep their couponCode snapshot. */
+export async function updateCoupon(id: string, input: CouponInput): Promise<AdminResult<{ id: string }>> {
+  if (!validCoupon(input)) return { ok: false, reason: 'invalid-input' };
+  const existing = await prisma.coupon.findUnique({ where: { id }, select: { id: true } });
+  if (!existing) return { ok: false, reason: 'not-found' };
+  const duplicate = await prisma.coupon.findFirst({ where: { code: input.code, id: { not: id } }, select: { id: true } });
+  if (duplicate) return { ok: false, reason: 'sku-taken' };
+  await prisma.coupon.update({
+    where: { id },
+    data: {
+      code: input.code,
+      description: input.description,
+      discountType: input.discountType,
+      value: input.value,
+      minSubtotal: input.minSubtotal,
+      maxUses: input.maxUses,
+      expiresAt: input.expiresAt,
+    },
+  });
+  return { ok: true, value: { id } };
+}
+
 export async function setCouponActive(id: string, isActive: boolean): Promise<AdminResult<{ id: string }>> {
   const updated = await prisma.coupon.updateMany({ where: { id }, data: { isActive } });
   if (updated.count !== 1) return { ok: false, reason: 'not-found' };
