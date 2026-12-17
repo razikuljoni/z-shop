@@ -93,7 +93,7 @@ export function StoreFooter() {
 
       <div className="border-t border-line">
         <div className="container-page flex flex-col items-center justify-between gap-4 py-6 text-xs text-muted sm:flex-row">
-          <Link href="/" className="flex items-center gap-1 text-xl font-black" aria-label="Z Shop home">
+          <Link href="/" className="flex items-center gap-1 text-xl font-black">
             <span className="text-ink">Z</span>
             <span className="text-primary">SHOP</span>
           </Link>

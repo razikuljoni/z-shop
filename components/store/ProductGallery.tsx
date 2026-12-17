@@ -87,7 +87,7 @@ export function ProductGallery({ images, title }: { images: string[]; title: str
       </div>
 
       {count > 1 && (
-        <div className="flex gap-2 overflow-x-auto pb-1" role="list" aria-label="Product images">
+        <div className="flex gap-2 overflow-x-auto pb-1">
           {images.map((image, index) => (
             <button
               key={`${image}-${index}`}

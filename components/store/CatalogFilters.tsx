@@ -194,14 +194,12 @@ export function CatalogFilters({ basePath, query, facets, showCategories }: Cata
         <Link
           href={catalogHref(basePath, query, { offers: !query.offers, page: 1 })}
           className={optionClass(Boolean(query.offers))}
-          aria-pressed={Boolean(query.offers)}
         >
           On offer only
         </Link>
         <Link
           href={catalogHref(basePath, query, { inStock: !query.inStock, page: 1 })}
           className={optionClass(query.inStock)}
-          aria-pressed={query.inStock}
         >
           In stock only
         </Link>
