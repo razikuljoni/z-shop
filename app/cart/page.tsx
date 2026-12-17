@@ -45,9 +45,9 @@ const COUPON_ERROR_MESSAGE: Record<string, string> = {
 export default async function CartPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; couponError?: string; coupon?: string; saved?: string }>;
+  searchParams: Promise<{ error?: string; couponError?: string; coupon?: string; saved?: string; reordered?: string; skipped?: string }>;
 }) {
-  const [{ error, couponError, coupon: couponNotice, saved }, cart, user, cookieStore] = await Promise.all([
+  const [{ error, couponError, coupon: couponNotice, saved, reordered, skipped }, cart, user, cookieStore] = await Promise.all([
     searchParams,
     loadCurrentCart(),
     getCurrentUser(),
@@ -106,6 +106,12 @@ export default async function CartPage({
       {saved && (
         <p role="status" className="mt-4 rounded-lg border border-line bg-success-soft px-3 py-2 text-sm font-medium text-success">
           Item saved for later.
+        </p>
+      )}
+      {reordered && (
+        <p role="status" className="mt-4 rounded-lg border border-line bg-success-soft px-3 py-2 text-sm font-medium text-success">
+          Added {Number(reordered) || 0} item(s) from your previous order to the cart
+          {Number(skipped) > 0 ? `. ${Number(skipped)} item(s) were unavailable and skipped.` : '.'}
         </p>
       )}
       {couponNotice === 'applied' && appliedCoupon && (

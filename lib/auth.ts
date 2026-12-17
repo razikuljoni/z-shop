@@ -14,6 +14,8 @@ export interface CurrentUser {
   email: string;
   name: string | null;
   imageUrl: string | null;
+  phone: string | null;
+  notifyOrderUpdates: boolean;
   role: Role;
 }
 
@@ -47,7 +49,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     where: { clerkId: userId },
     update: { email, name, imageUrl: clerkUser.imageUrl, role },
     create: { clerkId: userId, email, name, imageUrl: clerkUser.imageUrl, role },
-    select: { id: true, clerkId: true, email: true, name: true, imageUrl: true, role: true },
+    select: { id: true, clerkId: true, email: true, name: true, imageUrl: true, phone: true, notifyOrderUpdates: true, role: true },
   });
 
   // Fold any anonymous cart into the signed-in cart exactly once.

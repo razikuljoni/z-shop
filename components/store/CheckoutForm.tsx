@@ -244,6 +244,16 @@ export function CheckoutForm({
               )}
             </p>
           </div>
+          {signedIn && (
+            <label className="mt-3 flex min-h-11 items-center gap-2 text-sm text-body">
+              <input
+                type="checkbox"
+                name="saveAddress"
+                className="h-5 w-5 rounded border-line-strong accent-primary"
+              />
+              Save this address to my account for next time
+            </label>
+          )}
         </section>
 
         <section className="rounded-2xl border border-line bg-card p-5 shadow-soft">

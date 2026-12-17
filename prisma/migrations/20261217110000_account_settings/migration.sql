@@ -1,0 +1,2 @@
+ALTER TABLE "User" ADD COLUMN "notifyOrderUpdates" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "Order" ADD COLUMN "contactEmail" TEXT;

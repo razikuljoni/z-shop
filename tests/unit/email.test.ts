@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { buildOrderPlacedEmail, buildOrderStatusEmail, emailConfigured, escapeHtml, type OrderEmailData } from '@/lib/email';
+import { buildAdminNewOrderEmail, buildOrderPlacedEmail, buildOrderStatusEmail, emailConfigured, escapeHtml, type OrderEmailData } from '@/lib/email';
 
 const order: OrderEmailData = {
   orderNumber: 'ZS-20261212-ABC123',
@@ -60,5 +60,16 @@ describe('buildOrderStatusEmail', () => {
     const email = buildOrderStatusEmail({ ...order, statusLabel: 'Shipped' });
     expect(email.subject).toContain('Shipped');
     expect(email.text).toContain('now: Shipped');
+  });
+});
+
+describe('buildAdminNewOrderEmail', () => {
+  it('summarises the new order for staff and escapes user data', () => {
+    const email = buildAdminNewOrderEmail({ ...order, paymentNote: 'Cash on delivery · 01712345678 · House 1' });
+    expect(email.subject).toContain('New order ZS-20261212-ABC123');
+    expect(email.subject).toContain('৳1,499.91');
+    expect(email.html).not.toContain('<script>');
+    expect(email.text).toContain('Cash on delivery · 01712345678 · House 1');
+    expect(email.text).toContain('Total: ৳1,499.91');
   });
 });

@@ -11,7 +11,7 @@ import { CHECKOUT_ERRORS, type CheckoutFormState, type CheckoutFormValues } from
 import { BD_DISTRICTS, zoneForDistrict } from '@/lib/bd-location';
 import { normalizeBdPhone, isValidEmail } from '@/lib/validation';
 import { placeOrder } from '@/lib/orders';
-import { notifyOrderPlaced } from '@/lib/order-notifications';
+import { notifyAdminOrderPlaced, notifyOrderPlaced } from '@/lib/order-notifications';
 import { initiateSslcommerzPayment, sslcommerzConfigured } from '@/lib/payments';
 import { prisma } from '@/lib/prisma';
 import type { PaymentMethod } from '../../prisma/generated/client';
@@ -126,6 +126,7 @@ export async function placeOrderAction(
       paymentMethod,
       idempotencyKey,
       buyNow,
+      contactEmail: values.email || user?.email || null,
     },
   );
   if (!result.ok) {
@@ -142,9 +143,48 @@ export async function placeOrderAction(
     };
   }
 
+  if (user && formData.get('saveAddress') === 'on') {
+    try {
+      const existing = await prisma.address.findFirst({
+        where: {
+          userId: user.id,
+          recipient: shipping.recipient,
+          phone: shipping.phone,
+          line1: shipping.line1,
+          line2: shipping.line2,
+          city: shipping.city,
+          area: shipping.area,
+        },
+        select: { id: true },
+      });
+      if (!existing) {
+        const count = await prisma.address.count({ where: { userId: user.id } });
+        await prisma.address.create({
+          data: {
+            userId: user.id,
+            label: null,
+            recipient: shipping.recipient,
+            phone: shipping.phone,
+            line1: shipping.line1,
+            line2: shipping.line2,
+            city: shipping.city,
+            area: shipping.area,
+            zone: shipping.zone,
+            postalCode: null,
+            isDefault: count === 0,
+          },
+        });
+      }
+    } catch (error) {
+      console.warn('[checkout] saving address failed:', error instanceof Error ? error.message : error);
+    }
+  }
+
   revalidatePath('/cart');
   revalidatePath('/', 'layout');
   revalidatePath('/account/orders');
+  revalidatePath('/account/addresses');
+  await Promise.all([notifyOrderPlaced(result.orderId), notifyAdminOrderPlaced(result.orderId)]);
 
   if (paymentMethod === 'SSLCOMMERZ' && result.tranId) {
     const order = await prisma.order.findUnique({
@@ -175,7 +215,6 @@ export async function placeOrderAction(
     redirect(`/checkout/success?number=${encodeURIComponent(result.orderNumber)}&payment=pending`);
   }
 
-  await notifyOrderPlaced(result.orderId);
   await markRecentOrder(result.orderNumber);
   redirect(`/checkout/success?number=${encodeURIComponent(result.orderNumber)}`);
 }
