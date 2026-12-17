@@ -1,12 +1,10 @@
 import Link from 'next/link';
 import { ShoppingCart } from 'lucide-react';
-import { getCurrentUser } from '@/lib/auth';
-import { countCartItems } from '@/lib/cart';
+import { countCurrentCartItems } from '@/lib/cart-session';
 
 /** Server-rendered so the badge always reflects the database cart. */
 export async function CartLink() {
-  const user = await getCurrentUser();
-  const count = user ? await countCartItems(user.id) : 0;
+  const count = await countCurrentCartItems();
 
   return (
     <Link

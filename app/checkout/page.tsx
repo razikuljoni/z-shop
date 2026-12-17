@@ -5,6 +5,8 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { loadCart } from '@/lib/cart';
 import { MAX_QUANTITY_PER_LINE, unitPrice } from '@/lib/cart-pricing';
+import { CART_COUPON_COOKIE } from '@/lib/cart-session';
+import { cookies } from 'next/headers';
 import { deliveryCharge } from '@/lib/checkout-pricing';
 import { formatBdt, lineTotal } from '@/lib/money';
 import { prisma } from '@/lib/prisma';
@@ -49,6 +51,7 @@ export default async function CheckoutPage({
   ]);
   const message = error ? CHECKOUT_ERRORS[error] : undefined;
   const idempotencyKey = randomUUID();
+  const couponCookie = (await cookies()).get(CART_COUPON_COOKIE)?.value ?? '';
 
   // Buy Now checks out one variant without touching the saved cart.
   const buyNowQuantity = Math.min(
@@ -85,12 +88,13 @@ export default async function CheckoutPage({
             issue,
           },
         ],
+        saved: [],
         subtotal: lineTotal(unit, buyNowQuantity),
         itemCount: buyNowQuantity,
         hasIssues: issue !== null,
       };
     } else {
-      cart = { lines: [], subtotal: 0, itemCount: 0, hasIssues: false };
+      cart = { lines: [], saved: [], subtotal: 0, itemCount: 0, hasIssues: false };
     }
   }
 
@@ -275,7 +279,7 @@ export default async function CheckoutPage({
             <div className="mt-3 grid gap-3 text-sm">
               <label className="grid gap-1">
                 <span className="font-medium">Coupon code (optional)</span>
-                <input name="couponCode" maxLength={40} className={inputClass} placeholder="Enter coupon code" />
+                <input name="couponCode" maxLength={40} defaultValue={couponCookie} className={inputClass} placeholder="Enter coupon code" />
               </label>
               <label className="grid gap-1">
                 <span className="font-medium">Order note (optional)</span>

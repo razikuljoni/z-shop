@@ -1,10 +1,12 @@
 import { cache } from 'react';
+import { cookies } from 'next/headers';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
 import { prisma } from './prisma';
 import { clerkConfigured } from './clerk-config';
 import { assertAdminRole, roleFromPublicMetadata } from './roles';
 import type { Role } from '../prisma/generated/client';
+import { mergeGuestCartIntoUser } from './cart';
 
 export interface CurrentUser {
   id: string;
@@ -41,12 +43,20 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     null;
   const role = roleFromPublicMetadata(clerkUser.publicMetadata);
 
-  return prisma.user.upsert({
+  const mirrored = await prisma.user.upsert({
     where: { clerkId: userId },
     update: { email, name, imageUrl: clerkUser.imageUrl, role },
     create: { clerkId: userId, email, name, imageUrl: clerkUser.imageUrl, role },
     select: { id: true, clerkId: true, email: true, name: true, imageUrl: true, role: true },
   });
+
+  // Fold any anonymous cart into the signed-in cart exactly once.
+  const guestToken = (await cookies()).get('zshop_guest')?.value;
+  if (guestToken && /^[A-Za-z0-9_-]{16,64}$/.test(guestToken)) {
+    await mergeGuestCartIntoUser(mirrored.id, guestToken);
+  }
+
+  return mirrored;
 });
 
 /** For account pages: signed-out visitors go to sign-in and return afterwards. */
