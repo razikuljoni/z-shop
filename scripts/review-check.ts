@@ -54,7 +54,9 @@ async function main() {
 
   async function deliver(orderId: string) {
     assert.deepEqual(await transitionOrder(orderId, 'CONFIRMED'), { ok: true, status: 'CONFIRMED' });
+    assert.deepEqual(await transitionOrder(orderId, 'PACKED'), { ok: true, status: 'PACKED' });
     assert.deepEqual(await transitionOrder(orderId, 'SHIPPED'), { ok: true, status: 'SHIPPED' });
+    assert.deepEqual(await transitionOrder(orderId, 'OUT_FOR_DELIVERY'), { ok: true, status: 'OUT_FOR_DELIVERY' });
     assert.deepEqual(await transitionOrder(orderId, 'DELIVERED'), { ok: true, status: 'DELIVERED' });
   }
 

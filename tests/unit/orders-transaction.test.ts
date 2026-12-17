@@ -62,6 +62,7 @@ function createFakeDb(initial: FakeState, failOnVariant?: string) {
           // the callback was queued.
           snapshot = clone(state);
         },
+        storeSettings: { findUnique: async () => null },
         cart: {
           findUnique: async () => {
             if (!state.cart) return null;

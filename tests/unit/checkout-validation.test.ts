@@ -31,7 +31,9 @@ describe('trackingSteps', () => {
   it('marks progress for each status', () => {
     expect(trackingSteps('PENDING_CONFIRMATION').find((step) => step.state === 'current')?.label).toBe('Placed');
     expect(trackingSteps('CONFIRMED').find((step) => step.state === 'current')?.label).toBe('Confirmed');
-    expect(trackingSteps('SHIPPED').find((step) => step.state === 'current')?.label).toBe('Out for delivery');
+    expect(trackingSteps('PACKED').find((step) => step.state === 'current')?.label).toBe('Packed');
+    expect(trackingSteps('SHIPPED').find((step) => step.state === 'current')?.label).toBe('Shipped');
+    expect(trackingSteps('OUT_FOR_DELIVERY').find((step) => step.state === 'current')?.label).toBe('Out for delivery');
     expect(trackingSteps('DELIVERED').every((step) => step.state === 'done')).toBe(true);
     expect(trackingSteps('CANCELLED').filter((step) => step.state === 'current')).toHaveLength(0);
   });

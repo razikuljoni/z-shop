@@ -84,10 +84,12 @@ async function main() {
     // Order 2: full walk to delivery marks COD paid.
     const o2 = await newOrder();
     assert.deepEqual(await transitionOrder(o2, 'CONFIRMED'), { ok: true, status: 'CONFIRMED' });
+    assert.deepEqual(await transitionOrder(o2, 'PACKED'), { ok: true, status: 'PACKED' });
     assert.deepEqual(await transitionOrder(o2, 'SHIPPED'), { ok: true, status: 'SHIPPED' });
     assert.deepEqual(await transitionOrder(o2, 'CANCELLED'), { ok: false, reason: 'invalid-transition' });
     check('cannot cancel once shipped');
 
+    assert.deepEqual(await transitionOrder(o2, 'OUT_FOR_DELIVERY'), { ok: true, status: 'OUT_FOR_DELIVERY' });
     assert.deepEqual(await transitionOrder(o2, 'DELIVERED'), { ok: true, status: 'DELIVERED' });
     const delivered = await prisma.order.findUniqueOrThrow({
       where: { id: o2 },

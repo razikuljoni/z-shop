@@ -13,6 +13,7 @@ import { normalizeBdPhone, isValidEmail } from '@/lib/validation';
 import { placeOrder } from '@/lib/orders';
 import { notifyAdminOrderPlaced, notifyOrderPlaced } from '@/lib/order-notifications';
 import { initiateSslcommerzPayment, sslcommerzConfigured } from '@/lib/payments';
+import { getStoreSettings } from '@/lib/store-settings';
 import { prisma } from '@/lib/prisma';
 import type { PaymentMethod } from '../../prisma/generated/client';
 
@@ -72,7 +73,11 @@ export async function placeOrderAction(
   if (values.address.length < 5) fieldErrors.address = 'Enter your full street address.';
 
   const rawPayment = text(formData, 'paymentMethod', 20);
-  const availablePayments = checkoutPaymentMethods(sslcommerzConfigured()).map((method) => method.value);
+  const settings = await getStoreSettings();
+  const availablePayments = checkoutPaymentMethods(
+    settings.sslcommerzEnabled && sslcommerzConfigured(),
+    settings.codEnabled,
+  ).map((method) => method.value);
   const paymentMethod: PaymentMethod = rawPayment === 'SSLCOMMERZ' ? 'SSLCOMMERZ' : 'COD';
   if (!availablePayments.includes(paymentMethod)) {
     fieldErrors.payment = CHECKOUT_ERRORS['payment-unavailable'];

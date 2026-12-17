@@ -1,5 +1,6 @@
 import { prisma } from './prisma';
 import { slugify } from './slug';
+import { validImageUrls } from './media';
 
 export interface ProductInput {
   title: string;
@@ -33,6 +34,7 @@ async function uniqueSlug(title: string): Promise<string> {
 }
 
 function validProduct(input: ProductInput): boolean {
+  if (validImageUrls(input.images) === null) return false;
   return (
     input.title.length >= 3 &&
     input.title.length <= 200 &&
@@ -131,6 +133,16 @@ export async function upsertVariant(productId: string, input: VariantInput, vari
     select: { id: true },
   });
   return { ok: true, value: created };
+}
+
+/** Archive instead of hard-delete: past orders keep their references; catalog hides archived rows. */
+export async function archiveProduct(id: string, archived: boolean): Promise<AdminResult<{ id: string }>> {
+  const updated = await prisma.product.updateMany({
+    where: { id },
+    data: archived ? { archivedAt: new Date(), status: 'DRAFT' } : { archivedAt: null, status: 'DRAFT' },
+  });
+  if (updated.count !== 1) return { ok: false, reason: 'not-found' };
+  return { ok: true, value: { id } };
 }
 
 /** Deletes the variant; order history keeps its snapshot (variantId set null by FK), cart lines cascade away. */

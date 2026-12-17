@@ -7,7 +7,6 @@ import { Check, Loader2, Minus, Plus, Share2, ShoppingCart, Zap } from 'lucide-r
 import { toast } from 'sonner';
 import { formatPrice } from '@/lib/money';
 import { MAX_QUANTITY_PER_LINE } from '@/lib/cart-pricing';
-import { DELIVERY_CHARGE_PAISA } from '@/lib/checkout-pricing';
 import { addToCartInline } from '@/app/cart/actions';
 import { CART_DRAWER_EVENT } from './MiniCartDrawer';
 import { WishlistToggle } from './WishlistToggle';
@@ -28,6 +27,7 @@ export function VariantPicker({
   productId,
   wishlisted,
   initialVariantId,
+  deliveryFees,
 }: {
   variants: VariantOption[];
   compareAtPrice: number | null;
@@ -36,6 +36,7 @@ export function VariantPicker({
   productId: string;
   wishlisted: boolean;
   initialVariantId?: string;
+  deliveryFees: Record<'INSIDE_DHAKA' | 'OUTSIDE_DHAKA', number>;
 }) {
   const router = useRouter();
   const ctaRef = useRef<HTMLDivElement>(null);
@@ -158,8 +159,8 @@ export function VariantPicker({
         <p className="flex items-center justify-between gap-2">
           <span>Delivery charge</span>
           <span className="tabular-nums text-ink">
-            Inside Dhaka {formatPrice(DELIVERY_CHARGE_PAISA.INSIDE_DHAKA)} · Outside{' '}
-            {formatPrice(DELIVERY_CHARGE_PAISA.OUTSIDE_DHAKA)}
+            Inside Dhaka {formatPrice(deliveryFees.INSIDE_DHAKA)} · Outside{' '}
+            {formatPrice(deliveryFees.OUTSIDE_DHAKA)}
           </span>
         </p>
       </div>

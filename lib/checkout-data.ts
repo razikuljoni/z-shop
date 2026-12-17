@@ -120,8 +120,12 @@ export interface CheckoutTotals {
 }
 
 /** Public payment methods available at checkout. Online payment stays off until verified. */
-export function checkoutPaymentMethods(sslcommerzEnabled: boolean): { value: PaymentMethod; label: string }[] {
-  const methods: { value: PaymentMethod; label: string }[] = [{ value: 'COD', label: 'Cash on delivery' }];
+export function checkoutPaymentMethods(
+  sslcommerzEnabled: boolean,
+  codEnabled = true,
+): { value: PaymentMethod; label: string }[] {
+  const methods: { value: PaymentMethod; label: string }[] = [];
+  if (codEnabled) methods.push({ value: 'COD', label: 'Cash on delivery' });
   if (sslcommerzEnabled) methods.push({ value: 'SSLCOMMERZ', label: 'Card / mobile banking (SSLCommerz)' });
   return methods;
 }

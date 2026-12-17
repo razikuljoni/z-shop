@@ -11,6 +11,7 @@ import { BD_DISTRICTS } from '@/lib/bd-location';
 import { prisma } from '@/lib/prisma';
 import { sslcommerzConfigured } from '@/lib/payments';
 import { CheckoutForm } from '@/components/store/CheckoutForm';
+import { feesFromSettings, getStoreSettings } from '@/lib/store-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,13 +26,14 @@ export default async function CheckoutPage({
   searchParams: Promise<{ error?: string; buyNow?: string; qty?: string }>;
 }) {
   const { buyNow: buyNowParam, qty: qtyParam } = await searchParams;
-  const [user, { cart, buyNowVariantId, buyNowQuantity }, cookieStore] = await Promise.all([
+  const [user, { cart, buyNowVariantId, buyNowQuantity }, cookieStore, settings] = await Promise.all([
     getCurrentUser(),
     loadCheckoutCart({
       buyNowVariantId: buyNowParam ?? null,
       buyNowQuantity: Number(qtyParam ?? 1),
     }),
     cookies(),
+    getStoreSettings(),
   ]);
 
   if (cart.lines.length === 0) {
@@ -99,7 +101,11 @@ export default async function CheckoutPage({
         couponCode={initialCoupon?.code ?? ''}
         initialCoupon={initialCoupon}
         signedIn={Boolean(user)}
-        paymentMethods={checkoutPaymentMethods(sslcommerzConfigured())}
+        paymentMethods={checkoutPaymentMethods(
+          settings.sslcommerzEnabled && sslcommerzConfigured(),
+          settings.codEnabled,
+        )}
+        deliveryFees={feesFromSettings(settings)}
         captchaSiteKey={captchaSiteKey()}
       />
     </div>

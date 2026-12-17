@@ -8,7 +8,6 @@ import { Loader2, ShieldCheck, Tag, Truck, X } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, Input, Select, Textarea, inputClass } from '@/components/ui/input';
 import { BD_DISTRICTS, zoneForDistrict } from '@/lib/bd-location';
-import { DELIVERY_CHARGE_PAISA } from '@/lib/checkout-pricing';
 import {
   CHECKOUT_ERRORS,
   type CheckoutFormState,
@@ -29,6 +28,7 @@ interface CheckoutFormProps {
   initialCoupon: { code: string; discount: number } | null;
   signedIn: boolean;
   paymentMethods: { value: string; label: string }[];
+  deliveryFees: Record<'INSIDE_DHAKA' | 'OUTSIDE_DHAKA', number>;
   captchaSiteKey: string;
 }
 
@@ -42,6 +42,7 @@ export function CheckoutForm({
   initialCoupon,
   signedIn,
   paymentMethods,
+  deliveryFees,
   captchaSiteKey,
 }: CheckoutFormProps) {
   const [values, setValues] = useState<CheckoutFormValues>(initialValues);
@@ -68,7 +69,7 @@ export function CheckoutForm({
 
   const errors = state.fieldErrors ?? {};
   const zone = zoneForDistrict(values.district);
-  const deliveryFee = values.district ? DELIVERY_CHARGE_PAISA[zone] : null;
+  const deliveryFee = values.district ? deliveryFees[zone] : null;
   const discount = appliedCoupon?.discount ?? 0;
   const total = Math.max(0, cart.subtotal - discount + (deliveryFee ?? 0));
   const hasIssues = cart.hasIssues;
