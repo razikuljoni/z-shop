@@ -115,6 +115,7 @@ export async function placeOrder(
         where: { userId },
         include: {
           items: {
+            where: { savedForLater: false },
             include: {
               product: { select: { status: true, basePrice: true, title: true } },
               variant: { select: { name: true, sku: true, priceDelta: true, stock: true } },
@@ -252,7 +253,9 @@ export async function placeOrder(
       select: { id: true, orderNumber: true, total: true, tranId: true, paymentMethod: true },
     });
 
-    if (cartIdToClear) await tx.cartItem.deleteMany({ where: { cartId: cartIdToClear } });
+    if (cartIdToClear) {
+      await tx.cartItem.deleteMany({ where: { cartId: cartIdToClear, savedForLater: false } });
+    }
 
     return { ok: true, orderId: order.id, orderNumber: order.orderNumber, total: order.total, tranId: order.tranId, paymentMethod: order.paymentMethod };
   };

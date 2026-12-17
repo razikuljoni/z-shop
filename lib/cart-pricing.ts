@@ -21,6 +21,11 @@ export function clampQuantity(requested: number, stock: number, max = MAX_QUANTI
   return Math.min(amount, available, max);
 }
 
+/** Sum two cart quantities (e.g. guest merge into user cart), clamped to stock and the line cap. */
+export function combinedQuantity(existing: number, incoming: number, stock: number): number {
+  return clampQuantity(existing + incoming, stock);
+}
+
 /** Cart subtotal from lines already priced server-side. */
 export function cartSubtotal(lines: readonly { unitPrice: number; quantity: number }[]): number {
   return sumPaisa(lines.map((line) => lineTotal(line.unitPrice, line.quantity)));

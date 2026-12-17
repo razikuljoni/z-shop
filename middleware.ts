@@ -5,7 +5,7 @@ import { clerkConfigured } from '@/lib/clerk-config';
 // Without Clerk keys the public catalog still runs; account/admin pages fail
 // closed because their server-side guards require a Clerk session. The
 // middleware only preserves the return path for signed-out visitors.
-const isProtected = createRouteMatcher(['/account(.*)', '/cart(.*)', '/checkout(.*)']);
+const isProtected = createRouteMatcher(['/account(.*)']);
 
 const middleware = clerkConfigured()
   ? clerkMiddleware(
