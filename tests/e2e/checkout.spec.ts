@@ -16,7 +16,8 @@ test('guest can place a cash-on-delivery order and track it', async ({ page }) =
   const phone = `017${String(Date.now()).slice(-8)}`;
   await page.goto('/search?q=headphones');
   await page.locator('main a[href^="/products/"]').first().click();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/products\/[^/]+/);
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add to cart' }).first().click();
   await expect(page.getByRole('dialog', { name: /added to cart/i })).toBeVisible();
 

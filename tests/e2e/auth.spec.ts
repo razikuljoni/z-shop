@@ -19,6 +19,12 @@ test('account sections require a session', async ({ page }) => {
 });
 
 test('invoice download requires a session', async ({ page }) => {
-  await page.goto('/account/orders/ZS-TEST/invoice');
-  await expect(page).toHaveURL(/\/sign-in\?redirect_url=/);
+  const response = await page.goto('/account/orders/ZS-TEST/invoice');
+  // With Clerk keys the middleware redirects to sign-in; without them the
+  // route handler itself fails closed with 401.
+  if (response?.status() === 401) {
+    expect(page.url()).toContain('/account/orders/ZS-TEST/invoice');
+  } else {
+    await expect(page).toHaveURL(/\/sign-in\?redirect_url=/);
+  }
 });
