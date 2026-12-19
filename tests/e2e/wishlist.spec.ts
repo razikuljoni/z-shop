@@ -8,7 +8,8 @@ test('wishlist page requires a session', async ({ page }) => {
 test('signed-out heart on a product goes to sign-in', async ({ page }) => {
   await page.goto('/search?q=headphones');
   await page.locator('main a[href^="/products/"]').first().click();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/products\/[^/]+/);
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
   // The product page also shows related-product card hearts; the labelled
   // toggle is the one carrying visible text.
   await page.getByRole('button', { name: 'Add to wishlist' }).filter({ hasText: 'Add to wishlist' }).click();

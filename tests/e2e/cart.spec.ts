@@ -8,7 +8,8 @@ test('guest can open the cart page', async ({ page }) => {
 test('guest can add a product to the cart from the product page', async ({ page }) => {
   await page.goto('/search?q=headphones');
   await page.locator('main a[href^="/products/"]').first().click();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/\/products\/[^/]+/);
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Add to cart' }).first().click();
   await expect(page.getByRole('dialog', { name: /added to cart/i })).toBeVisible();
 });
